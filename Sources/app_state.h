@@ -46,8 +46,8 @@ typedef struct {
 typedef struct {
     float left_speed_mps;
     float right_speed_mps;
-    int32_t left_count;
-    int32_t right_count;
+    int64_t left_count;
+    int64_t right_count;
     uint8_t line_bits;
     uint8_t line_detected;
     int16_t line_position;

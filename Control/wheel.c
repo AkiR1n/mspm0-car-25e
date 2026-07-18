@@ -63,11 +63,15 @@ void Wheel_ControlStep(wheel_t *wheel, float dt_s)
         return;
     }
 
-    pid_output = Pid_Update(&wheel->speed_pid,
-                            wheel->target_speed_mps,
-                            wheel->measured_speed_mps,
-                            dt_s);
-    feedforward = wheel->cfg.speed_ff_gain * wheel->target_speed_mps;
+    feedforward = clampf(wheel->cfg.speed_ff_gain * wheel->target_speed_mps,
+                         -1.0f,
+                         1.0f);
+    pid_output = Pid_UpdateWithLimits(&wheel->speed_pid,
+                                      wheel->target_speed_mps,
+                                      wheel->measured_speed_mps,
+                                      dt_s,
+                                      -1.0f - feedforward,
+                                      1.0f - feedforward);
     duty = clampf(pid_output + feedforward, -1.0f, 1.0f);
     Motor_SetDuty(wheel->motor, duty);
 }

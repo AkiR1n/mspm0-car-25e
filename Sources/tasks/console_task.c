@@ -210,9 +210,9 @@ static void HandleCommand(char *line)
 
         AppState_GetSnapshot(&state);
         UartConsole_Printf(
-            "encoder count=%ld,%ld speed=%.4f,%.4f mps\r\n",
-            (long)state.sensors.left_count,
-            (long)state.sensors.right_count,
+            "encoder count=%lld,%lld speed=%.4f,%.4f mps\r\n",
+            (long long)state.sensors.left_count,
+            (long long)state.sensors.right_count,
             (double)state.sensors.left_speed_mps,
             (double)state.sensors.right_speed_mps);
     } else if (strcmp(line, "line") == 0) {

@@ -2,9 +2,11 @@
 #include <math.h>
 #include <stdio.h>
 
+#include "chassis_kinematics.h"
 #include "line_controller.h"
 #include "pid.h"
 #include "yaw_controller.h"
+#include "wrap_math.h"
 
 static int Near(float actual, float expected, float tolerance) {
     return fabsf(actual - expected) <= tolerance;
@@ -38,6 +40,37 @@ static void TestPidClampAndReset(void) {
     assert(Near(pid.state.last_output, 0.0f, 1e-6f));
 }
 
+static void TestPidDynamicLimitIncludesFeedforwardHeadroom(void) {
+    pid_controller_t pid;
+    pid_config_t config = MakePid(0.0f, 1.0f);
+
+    config.ki = 1.0f;
+    Pid_Init(&pid, &config);
+    for (int index = 0; index < 20; ++index) {
+        assert(Near(Pid_UpdateWithLimits(&pid, 10.0f, 0.0f, 0.1f,
+                                        -1.0f, 0.2f),
+                    0.0f,
+                    1e-6f));
+    }
+    assert(Near(pid.state.integral, 0.0f, 1e-6f));
+}
+
+static void TestWrapMath(void) {
+    assert(WrapMath_CounterDeltaU32(12u, 10u) == 2);
+    assert(WrapMath_CounterDeltaU32(1u, UINT32_MAX) == 2);
+    assert(WrapMath_CounterDeltaU32(UINT32_MAX, 1u) == -2);
+    assert(WrapMath_ElapsedU32(3u, UINT32_MAX - 1u) == 5u);
+}
+
+static void TestChassisWheelSpeedDesaturation(void) {
+    const chassis_wheel_targets_t targets =
+        ChassisKinematics_FromTwist(0.35f, 3.5f, 0.14f, 0.35f);
+
+    assert(Near(targets.left_mps, 0.0617647f, 1e-5f));
+    assert(Near(targets.right_mps, 0.35f, 1e-6f));
+    assert(targets.scale < 1.0f);
+}
+
 static void TestLineController(void) {
     line_controller_t controller;
     pid_config_t config = MakePid(1.0f, 5.0f);
@@ -59,6 +92,9 @@ static void TestYawWrap(void) {
 
 int main(void) {
     TestPidClampAndReset();
+    TestPidDynamicLimitIncludesFeedforwardHeadroom();
+    TestWrapMath();
+    TestChassisWheelSpeedDesaturation();
     TestLineController();
     TestYawWrap();
     puts("control tests passed");

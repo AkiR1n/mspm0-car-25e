@@ -10,7 +10,7 @@ typedef enum {
 
 void EncoderHal_Init(void);
 void EncoderHal_HandleGpioIRQ(void);
-int32_t EncoderHal_GetCount(encoder_hal_id_t id);
+uint32_t EncoderHal_GetCount(encoder_hal_id_t id);
 uint8_t EncoderHal_GetRawA1(void);
 uint8_t EncoderHal_GetRawA2(void);
 uint8_t EncoderHal_GetRawB1(void);

@@ -24,6 +24,10 @@ typedef struct {
 
 void Chassis_Init(chassis_t *chassis, wheel_t *left_wheel, wheel_t *right_wheel, float wheel_base_m);
 void Chassis_SetTwist(chassis_t *chassis, float v_mps, float w_radps);
+void Chassis_SetTwistLimited(chassis_t *chassis,
+                             float v_mps,
+                             float w_radps,
+                             float max_wheel_speed_mps);
 void Chassis_SetWheelSpeed(chassis_t *chassis, float left_mps, float right_mps);
 void Chassis_ControlStep(chassis_t *chassis, float dt_s, chassis_debug_t *debug);
 void Chassis_Stop(chassis_t *chassis);

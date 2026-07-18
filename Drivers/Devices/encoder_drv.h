@@ -16,8 +16,8 @@ typedef struct {
 
 typedef struct {
     encoder_cfg_t cfg;
-    int32_t       last_count;
-    int32_t       count;
+    uint32_t      last_raw_count;
+    int64_t       count;
     float         speed_rps;
     float         speed_mps;
 } encoder_t;
@@ -27,6 +27,6 @@ void Encoder_OnEdgeIRQ(void);
 void Encoder_OnSampleTick(void);
 float Encoder_GetSpeedMps(const encoder_t *encoder);
 float Encoder_GetSpeedRps(const encoder_t *encoder);
-int32_t Encoder_GetCount(const encoder_t *encoder);
+int64_t Encoder_GetCount(const encoder_t *encoder);
 
 #endif

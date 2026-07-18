@@ -98,7 +98,9 @@ static float pid_select_integral(pid_controller_t *pid,
                                  float integral_candidate,
                                  float error,
                                  float unsat_output,
-                                 float output)
+                                 float output,
+                                 float out_min,
+                                 float out_max)
 {
     integral_candidate = clampf(integral_candidate,
                                 pid->config.integral_min,
@@ -112,15 +114,20 @@ static float pid_select_integral(pid_controller_t *pid,
         return integral_candidate;
     }
 
-    if (((unsat_output > pid->config.out_max) && (error < 0.0f)) ||
-        ((unsat_output < pid->config.out_min) && (error > 0.0f))) {
+    if (((unsat_output > out_max) && (error < 0.0f)) ||
+        ((unsat_output < out_min) && (error > 0.0f))) {
         return integral_candidate;
     }
 
     return pid->state.integral;
 }
 
-float Pid_Update(pid_controller_t *pid, float ref, float fdb, float dt_s)
+float Pid_UpdateWithLimits(pid_controller_t *pid,
+                           float ref,
+                           float fdb,
+                           float dt_s,
+                           float out_min,
+                           float out_max)
 {
     float error;
     float derivative;
@@ -133,6 +140,14 @@ float Pid_Update(pid_controller_t *pid, float ref, float fdb, float dt_s)
 
     if (dt_s <= 0.0f) {
         return pid->state.last_output;
+    }
+
+    out_min = clampf(out_min, pid->config.out_min, pid->config.out_max);
+    out_max = clampf(out_max, pid->config.out_min, pid->config.out_max);
+    if (out_min > out_max) {
+        const float midpoint = 0.5f * (out_min + out_max);
+        out_min = midpoint;
+        out_max = midpoint;
     }
 
     error = ref - fdb;
@@ -149,12 +164,14 @@ float Pid_Update(pid_controller_t *pid, float ref, float fdb, float dt_s)
             pid->config.ki * error * dt_s +
             pid->config.kd * derivative;
         unsat_output = pid->state.prev_output + delta_output;
-        output = clampf(unsat_output, pid->config.out_min, pid->config.out_max);
+        output = clampf(unsat_output, out_min, out_max);
         pid->state.integral = pid_select_integral(pid,
                                                   integral_candidate,
                                                   error,
                                                   unsat_output,
-                                                  output);
+                                                  output,
+                                                  out_min,
+                                                  out_max);
     } else {
         float integral_candidate;
 
@@ -163,12 +180,14 @@ float Pid_Update(pid_controller_t *pid, float ref, float fdb, float dt_s)
             pid->config.kp * error +
             pid->config.ki * integral_candidate +
             pid->config.kd * derivative;
-        output = clampf(unsat_output, pid->config.out_min, pid->config.out_max);
+        output = clampf(unsat_output, out_min, out_max);
         pid->state.integral = pid_select_integral(pid,
                                                   integral_candidate,
                                                   error,
                                                   unsat_output,
-                                                  output);
+                                                  output,
+                                                  out_min,
+                                                  out_max);
     }
 
     if (pid->config.mode == PID_MODE_POSITIONAL) {
@@ -176,7 +195,7 @@ float Pid_Update(pid_controller_t *pid, float ref, float fdb, float dt_s)
             pid->config.kp * error +
             pid->config.ki * pid->state.integral +
             pid->config.kd * derivative;
-        output = clampf(unsat_output, pid->config.out_min, pid->config.out_max);
+        output = clampf(unsat_output, out_min, out_max);
     }
 
     pid->state.prev_prev_error = pid->state.prev_error;
@@ -186,4 +205,17 @@ float Pid_Update(pid_controller_t *pid, float ref, float fdb, float dt_s)
     pid->state.last_output = output;
 
     return output;
+}
+
+float Pid_Update(pid_controller_t *pid, float ref, float fdb, float dt_s)
+{
+    if (pid == NULL) {
+        return 0.0f;
+    }
+    return Pid_UpdateWithLimits(pid,
+                                ref,
+                                fdb,
+                                dt_s,
+                                pid->config.out_min,
+                                pid->config.out_max);
 }

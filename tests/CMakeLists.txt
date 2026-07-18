@@ -5,6 +5,8 @@ enable_testing()
 
 add_executable(control_tests
     test_control.c
+    ../Control/wrap_math.c
+    ../Control/chassis_kinematics.c
     ../Control/pid.c
     ../Control/line_controller.c
     ../Control/yaw_controller.c

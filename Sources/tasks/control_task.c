@@ -6,6 +6,7 @@
 #include "chassis_system.h"
 #include "task.h"
 #include "task_config.h"
+#include "wrap_math.h"
 
 static float Clamp(float value, float minimum, float maximum)
 {
@@ -34,7 +35,7 @@ void ControlTask(void *argument)
         AppState_GetSnapshot(&state);
         if ((state.estop_latched != 0u) ||
             (state.command.enabled == 0u) ||
-            ((now_ms - state.command.updated_ms) >
+            (WrapMath_ElapsedU32(now_ms, state.command.updated_ms) >
              CAR_COMMAND_TIMEOUT_MS)) {
             ChassisSystem_Stop(&debug);
             stopped = 1u;

@@ -60,6 +60,8 @@ set(DEVICE_SOURCES
 )
 
 set(CONTROL_SOURCES
+    Control/wrap_math.c
+    Control/chassis_kinematics.c
     Control/pid.c
     Control/wheel.c
     Control/chassis.c

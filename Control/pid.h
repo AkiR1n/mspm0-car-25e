@@ -42,5 +42,11 @@ void Pid_SetConfig(pid_controller_t *pid, const pid_config_t *config);
 void Pid_GetConfig(const pid_controller_t *pid, pid_config_t *config);
 void Pid_SetTunings(pid_controller_t *pid, float kp, float ki, float kd);
 float Pid_Update(pid_controller_t *pid, float ref, float fdb, float dt_s);
+float Pid_UpdateWithLimits(pid_controller_t *pid,
+                           float ref,
+                           float fdb,
+                           float dt_s,
+                           float out_min,
+                           float out_max);
 
 #endif

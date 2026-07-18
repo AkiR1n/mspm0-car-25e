@@ -80,7 +80,10 @@ void ChassisSystem_RefreshSensors(car_sensor_snapshot_t *snapshot) {
 }
 
 void ChassisSystem_SetTwist(float v_mps, float w_radps) {
-    Chassis_SetTwist(&s_chassis, v_mps, w_radps);
+    Chassis_SetTwistLimited(&s_chassis,
+                            v_mps,
+                            w_radps,
+                            CAR_MAX_LINEAR_SPEED_MPS);
 }
 
 void ChassisSystem_SetWheelSpeeds(float left_mps, float right_mps) {

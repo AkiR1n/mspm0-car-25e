@@ -2,7 +2,7 @@
 
 #include "ti_msp_dl_config.h"
 
-static volatile int32_t s_count[2];
+static volatile uint32_t s_count[2];
 static volatile uint32_t s_gpio_irq_count;
 static volatile uint32_t s_sample_tick_count;
 static uint8_t s_initialized;
@@ -59,23 +59,23 @@ void EncoderHal_HandleGpioIRQ(void)
 
     if (status & GPIO_ENCODER_PIN_A1_PIN) {
         DL_GPIO_clearInterruptStatus(GPIO_ENCODER_PORT, GPIO_ENCODER_PIN_A1_PIN);
-        s_count[ENCODER_HAL_LEFT] += (READ_A1 ^ READ_A2) ? 1 : -1;
+        s_count[ENCODER_HAL_LEFT] += (READ_A1 ^ READ_A2) ? 1u : UINT32_MAX;
     }
     if (status & GPIO_ENCODER_PIN_A2_PIN) {
         DL_GPIO_clearInterruptStatus(GPIO_ENCODER_PORT, GPIO_ENCODER_PIN_A2_PIN);
-        s_count[ENCODER_HAL_LEFT] += (READ_A1 ^ READ_A2) ? -1 : 1;
+        s_count[ENCODER_HAL_LEFT] += (READ_A1 ^ READ_A2) ? UINT32_MAX : 1u;
     }
     if (status & GPIO_ENCODER_PIN_B1_PIN) {
         DL_GPIO_clearInterruptStatus(GPIO_ENCODER_PORT, GPIO_ENCODER_PIN_B1_PIN);
-        s_count[ENCODER_HAL_RIGHT] += (READ_B1 ^ READ_B2) ? 1 : -1;
+        s_count[ENCODER_HAL_RIGHT] += (READ_B1 ^ READ_B2) ? 1u : UINT32_MAX;
     }
     if (status & GPIO_ENCODER_PIN_B2_PIN) {
         DL_GPIO_clearInterruptStatus(GPIO_ENCODER_PORT, GPIO_ENCODER_PIN_B2_PIN);
-        s_count[ENCODER_HAL_RIGHT] += (READ_B1 ^ READ_B2) ? -1 : 1;
+        s_count[ENCODER_HAL_RIGHT] += (READ_B1 ^ READ_B2) ? UINT32_MAX : 1u;
     }
 }
 
-int32_t EncoderHal_GetCount(encoder_hal_id_t id)
+uint32_t EncoderHal_GetCount(encoder_hal_id_t id)
 {
     return s_count[id];
 }

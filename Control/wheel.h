@@ -17,7 +17,7 @@ typedef struct {
     wheel_cfg_t      cfg;
     float            target_speed_mps;
     float            measured_speed_mps;
-    int32_t          measured_count;
+    int64_t          measured_count;
 } wheel_t;
 
 void Wheel_Init(wheel_t *wheel,

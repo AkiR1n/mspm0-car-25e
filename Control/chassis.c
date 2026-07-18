@@ -1,5 +1,7 @@
 #include "chassis.h"
 
+#include "chassis_kinematics.h"
+
 void Chassis_Init(chassis_t *chassis, wheel_t *left_wheel, wheel_t *right_wheel, float wheel_base_m)
 {
     if ((chassis == NULL) || (left_wheel == NULL) || (right_wheel == NULL)) {
@@ -25,19 +27,34 @@ void Chassis_SetWheelSpeed(chassis_t *chassis, float left_mps, float right_mps)
 
 void Chassis_SetTwist(chassis_t *chassis, float v_mps, float w_radps)
 {
-    float half_base;
-
     if (chassis == NULL) {
         return;
     }
 
     chassis->target_v_mps = v_mps;
     chassis->target_w_radps = w_radps;
-    half_base = chassis->wheel_base_m * 0.5f;
+    const chassis_wheel_targets_t targets =
+        ChassisKinematics_FromTwist(v_mps, w_radps,
+                                    chassis->wheel_base_m, 0.0f);
+    Chassis_SetWheelSpeed(chassis, targets.left_mps, targets.right_mps);
+}
 
-    Chassis_SetWheelSpeed(chassis,
-                          v_mps - w_radps * half_base,
-                          v_mps + w_radps * half_base);
+void Chassis_SetTwistLimited(chassis_t *chassis,
+                             float v_mps,
+                             float w_radps,
+                             float max_wheel_speed_mps)
+{
+    if (chassis == NULL) {
+        return;
+    }
+
+    chassis->target_v_mps = v_mps;
+    chassis->target_w_radps = w_radps;
+    const chassis_wheel_targets_t targets =
+        ChassisKinematics_FromTwist(v_mps, w_radps,
+                                    chassis->wheel_base_m,
+                                    max_wheel_speed_mps);
+    Chassis_SetWheelSpeed(chassis, targets.left_mps, targets.right_mps);
 }
 
 void Chassis_ControlStep(chassis_t *chassis, float dt_s, chassis_debug_t *debug)
