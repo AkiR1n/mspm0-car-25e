@@ -1,0 +1,104 @@
+#include "car_config.h"
+
+const motor_cfg_t CAR_LEFT_MOTOR_CONFIG = {
+    .hal_id = MOTOR_HAL_LEFT,
+    .min_duty = 0.10f,
+    .direction_sign = -1.0f,
+};
+
+const motor_cfg_t CAR_RIGHT_MOTOR_CONFIG = {
+    .hal_id = MOTOR_HAL_RIGHT,
+    .min_duty = 0.10f,
+    .direction_sign = -1.0f,
+};
+
+const encoder_cfg_t CAR_LEFT_ENCODER_CONFIG = {
+    .hal_id = ENCODER_HAL_LEFT,
+    .pulses_per_revolution = 13u * 28u * 4u,
+    .wheel_radius_m = 0.0325f,
+    .sample_period_s = 0.01f,
+    .direction_sign = 1.0f,
+};
+
+const encoder_cfg_t CAR_RIGHT_ENCODER_CONFIG = {
+    .hal_id = ENCODER_HAL_RIGHT,
+    .pulses_per_revolution = 13u * 28u * 4u,
+    .wheel_radius_m = 0.0325f,
+    .sample_period_s = 0.01f,
+    .direction_sign = -1.0f,
+};
+
+const wheel_cfg_t CAR_LEFT_WHEEL_CONFIG = {
+    .speed_pid =
+        {
+            .kp = 0.265742f,
+            .ki = 3.321770f,
+            .kd = 0.0f,
+            .out_min = -1.0f,
+            .out_max = 1.0f,
+            .integral_min = -0.5f,
+            .integral_max = 0.5f,
+            .d_filter_alpha = 0.85f,
+            .anti_windup_enable = 1u,
+            .mode = PID_MODE_POSITIONAL,
+        },
+    .speed_ff_gain = 1.162620f,
+};
+
+const wheel_cfg_t CAR_RIGHT_WHEEL_CONFIG = {
+    .speed_pid =
+        {
+            .kp = 0.265832f,
+            .ki = 3.322895f,
+            .kd = 0.0f,
+            .out_min = -1.0f,
+            .out_max = 1.0f,
+            .integral_min = -0.5f,
+            .integral_max = 0.5f,
+            .d_filter_alpha = 0.85f,
+            .anti_windup_enable = 1u,
+            .mode = PID_MODE_POSITIONAL,
+        },
+    .speed_ff_gain = 1.163013f,
+};
+
+const pid_config_t CAR_LINE_PID_CONFIG = {
+    .kp = 0.067f,
+    .ki = 0.0f,
+    .kd = 0.0004f,
+    .out_min = -2.6f,
+    .out_max = 2.6f,
+    .integral_min = -2.0f,
+    .integral_max = 2.0f,
+    .d_filter_alpha = 0.92f,
+    .anti_windup_enable = 1u,
+    .mode = PID_MODE_POSITIONAL,
+};
+
+const line_sensor_config_t CAR_LINE_SENSOR_CONFIG = {
+    .active_high = 1u,
+    .position_sign = -1,
+};
+
+const pid_config_t CAR_YAW_PID_CONFIG = {
+    .kp = 0.02f,
+    .ki = 0.0f,
+    .kd = 0.0005f,
+    .out_min = -3.5f,
+    .out_max = 3.5f,
+    .integral_min = -2.0f,
+    .integral_max = 2.0f,
+    .d_filter_alpha = 0.90f,
+    .anti_windup_enable = 1u,
+    .mode = PID_MODE_POSITIONAL,
+};
+
+const bmi088_imu_config_t CAR_BMI088_CONFIG = {
+    .warmup_ms = 1000u,
+    .bias_sample_ms = 5000u,
+    .bias_std_limit_dps = 0.15f,
+    .bias_abs_limit_dps = 2.0f,
+    .accel_sign = {1, 1, 1},
+    .gyro_sign = {1, 1, -1},
+    .gyro_scale = {1.0f, 1.0f, 0.9882550f},
+};

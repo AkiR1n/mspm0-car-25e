@@ -1,0 +1,31 @@
+#ifndef CAR_CONFIG_H_
+#define CAR_CONFIG_H_
+
+#include "bmi088_imu.h"
+#include "encoder_drv.h"
+#include "line_controller.h"
+#include "line_sensor.h"
+#include "motor_drv.h"
+#include "wheel.h"
+#include "yaw_controller.h"
+
+#define CAR_WHEEL_BASE_M 0.140f
+#define CAR_MAX_LINEAR_SPEED_MPS 0.35f
+#define CAR_MAX_ANGULAR_SPEED_RADPS 3.50f
+#define CAR_LINE_DEFAULT_SPEED_MPS 0.18f
+#define CAR_LINE_SEARCH_SPEED_MPS 0.08f
+#define CAR_LINE_STEER_SIGN (-1.0f)
+#define CAR_YAW_HOLD_SPEED_MPS 0.15f
+
+extern const motor_cfg_t CAR_LEFT_MOTOR_CONFIG;
+extern const motor_cfg_t CAR_RIGHT_MOTOR_CONFIG;
+extern const encoder_cfg_t CAR_LEFT_ENCODER_CONFIG;
+extern const encoder_cfg_t CAR_RIGHT_ENCODER_CONFIG;
+extern const wheel_cfg_t CAR_LEFT_WHEEL_CONFIG;
+extern const wheel_cfg_t CAR_RIGHT_WHEEL_CONFIG;
+extern const pid_config_t CAR_LINE_PID_CONFIG;
+extern const line_sensor_config_t CAR_LINE_SENSOR_CONFIG;
+extern const pid_config_t CAR_YAW_PID_CONFIG;
+extern const bmi088_imu_config_t CAR_BMI088_CONFIG;
+
+#endif /* CAR_CONFIG_H_ */

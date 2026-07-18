@@ -1,0 +1,9 @@
+si SWD
+speed 4000
+device MSPM0G3507
+r
+halt
+loadfile build/mspm0_car_25e.elf
+r
+g
+exit

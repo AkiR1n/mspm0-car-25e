@@ -1,0 +1,88 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "syscfg",
+      "type": "process",
+      "command": "${workspaceFolder}/tools/generate_sysconfig.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "configure-debug",
+      "type": "process",
+      "command": "cmake",
+      "args": ["-S", ".", "-B", "build", "-GNinja", "-DCMAKE_BUILD_TYPE=Debug", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "build",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "build", "--parallel"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["configure-debug"],
+      "problemMatcher": ["$gcc"],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "build-min-size",
+      "type": "process",
+      "command": "${workspaceFolder}/tools/build.sh",
+      "args": ["MinSizeRel"],
+      "options": { "cwd": "${workspaceFolder}", "env": { "BUILD_DIR": "build-min-size" } },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "hex",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "build", "--target", "hex"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["build"],
+      "problemMatcher": []
+    },
+    {
+      "label": "flash-jlink",
+      "type": "process",
+      "command": "/usr/bin/JLinkExe",
+      "args": ["-CommanderScript", ".vscode/jlink-flash.jlink"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["build"],
+      "problemMatcher": []
+    },
+    {
+      "label": "host-tests",
+      "type": "process",
+      "command": "${workspaceFolder}/tools/test.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "serial",
+      "type": "process",
+      "command": "picocom",
+      "args": ["-b", "115200", "${input:serialPort}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "imu-static-check",
+      "type": "process",
+      "command": "python3",
+      "args": ["tools/imu_static_check.py", "--port", "${input:serialPort}", "--duration", "60", "--output", "logs/imu-static.csv"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "serialPort",
+      "type": "pickString",
+      "description": "Serial port",
+      "options": ["/dev/ttyUSB0", "/dev/ttyUSB1", "/dev/ttyACM0", "/dev/ttyACM1"],
+      "default": "/dev/ttyUSB0"
+    }
+  ]
+}

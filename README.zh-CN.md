@@ -1,0 +1,92 @@
+# MSPM0 2025 E 题小车工程
+
+这是面向 2025 年全国大学生电子设计竞赛 E 题、天猛星 MSPM0G3507
+开发板和当前差速小车底盘建立的独立工程。工程从已验证的
+`mspm0-car-template` 复制初始化，保留底层驱动、控制模块、FreeRTOS
+任务框架和默认安全机制。
+
+2025 E 题的 1～5 圈选择、逆时针循迹、计时、圈数统计以及与瞄准模块同步
+等比赛逻辑将在本仓库的应用层实现；原模板仓库继续作为通用上游基线。
+
+## 已包含模块
+
+- FreeRTOS 多任务框架和集中任务参数
+- 双电机方向、PWM、正交编码器和轮速闭环
+- 差速底盘速度解算、PID、循迹和航向控制器
+- 七路数字循迹传感器
+- Bosch BMI08x SensorAPI 驱动的 BMI088 SPI 后端
+- 400 Hz 陀螺仪 DRDY 中断和 1 MHz 硬件时间戳
+- 启动零偏校准、在线静止判定和 x-io Fusion yaw 管线
+- I2C OLED、四个按键、LED 和低电平有效蜂鸣器
+- UART0 有线控制台和 UART1 无线串口镜像
+- SysConfig、CMake、VS Code、J-Link 和主机单元测试
+
+板载 W25Q128 与 BMI088 共用 SPI1。模板不使用外部 Flash，但仍将
+`PB6/FLASH_CS` 配置为高电平输出，避免未选中的 Flash 干扰 MISO。
+
+## 默认安全行为
+
+- 复位后进入 `IDLE`，方向脚和 PWM 均保持停车状态。
+- `ESTOP` 会锁存，只有串口 `clear` 可以清除。
+- `twist` 和 `motor` 手动命令 250 ms 未刷新会自动停车。
+- BMI088 未 ready 或存在 fault 时，yaw 模式不输出电机命令。
+- 循迹模式丢线立即停车。
+- 控制任务统一进行线速度和角速度限幅。
+
+首次电机测试必须抬起车轮。仓库中的电机方向、编码器方向、PID 和前馈
+参数来自当前实车，不应直接视为另一辆车的最终参数。
+
+## 环境要求
+
+- `~/ti/mspm0_sdk_2_10_00_04`
+- `/opt/ccstudio/ccs/utils/sysconfig_1.26.0/sysconfig_cli.sh`
+- ARM GCC、CMake 3.25+、Ninja
+- J-Link 或其他支持 MSPM0G3507 的下载器
+- Python 3；IMU 静态工具还需要 `pyserial`
+
+SDK 和 SysConfig 路径可通过 `MSPM0_SDK_PATH`、`SYSCONFIG_CLI` 覆盖。
+
+## 生成和编译
+
+```sh
+./tools/generate_sysconfig.sh
+./tools/build.sh Debug
+cmake --build build --target hex
+```
+
+固件输出为 `build/mspm0_car_25e.elf`。控制算法主机测试：
+
+```sh
+./tools/test.sh
+```
+
+VS Code 中还提供 `syscfg`、`build`、`build-min-size`、`flash-jlink`、
+`serial` 和 `imu-static-check` 任务。
+
+## 串口命令
+
+UART0 和 UART1 均为 115200、8-N-1。
+
+```text
+help                         命令列表
+status                       系统状态快照
+stop                         停车并回到 IDLE
+estop                        锁存急停
+clear                        清除急停并回到 IDLE
+twist,<m/s>,<rad/s>          带超时的底盘速度命令
+motor,<左轮m/s>,<右轮m/s>    带超时的左右轮速命令
+mode,line                    进入循迹模式
+yaw,<角度>                   IMU ready 后执行航向保持
+imu / bmi088 / encoder / line IMU 状态、BMI088 原始值和传感器诊断
+taskstat / uartstat / config 运行状态和配置
+```
+
+`motor` 参数是轮速，不是裸 PWM 占空比。
+
+## 文档
+
+- [系统架构](docs/ARCHITECTURE.md)
+- [GPIO 对照表](docs/GPIO_MAP.md)
+- [首次上电检查](docs/BRINGUP_CHECKLIST.md)
+- [移植和改车指南](docs/PORTING_GUIDE.md)
+- [构建与实板验证记录](docs/VALIDATION.md)
