@@ -8,17 +8,24 @@
 #include "app_state.h"
 #include "bmi088_drv.h"
 #include "car_config.h"
+#include "car_diag_telemetry.h"
+#include "e25_diag_protocol.h"
 #include "task.h"
 #include "task_config.h"
 #include "uart_console.h"
 #include "wireless_uart.h"
 
 #define COMMAND_LENGTH 96u
+#define DIAG_MAX_STREAM_HZ 50u
 
 typedef struct {
     char data[COMMAND_LENGTH];
     uint32_t length;
 } command_buffer_t;
+
+static uint8_t s_diag_stream_hz;
+static uint16_t s_diag_sequence;
+static uint32_t s_diag_last_ms;
 
 static int ParseFloat(const char *text, float *value)
 {
@@ -47,6 +54,79 @@ static int ParseLaps(const char *text, uint8_t *laps)
     return 1;
 }
 
+static int ParseDiagRate(const char *text, uint8_t *rate_hz)
+{
+    char *end;
+    unsigned long value;
+
+    if ((text == NULL) || (rate_hz == NULL)) {
+        return 0;
+    }
+    value = strtoul(text, &end, 10);
+    if ((*end != '\0') || (end == text) ||
+        (value < 1u) || (value > DIAG_MAX_STREAM_HZ)) {
+        return 0;
+    }
+    *rate_hz = (uint8_t)value;
+    return 1;
+}
+
+static void SendDiagFrame(uint8_t message_type,
+                          const uint8_t *payload,
+                          uint16_t payload_length)
+{
+    uint8_t frame[E25_DIAG_MAX_ENCODED_FRAME];
+    const uint32_t now_ms =
+        (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
+    const size_t frame_length =
+        E25Diag_EncodeFrame(E25_DIAG_DEVICE_CAR,
+                            message_type,
+                            ++s_diag_sequence,
+                            now_ms,
+                            payload,
+                            payload_length,
+                            frame,
+                            sizeof(frame));
+
+    if (frame_length != 0u) {
+        UartConsole_Write(frame, (uint32_t)frame_length);
+    }
+}
+
+static void SendDiagHello(void)
+{
+    uint8_t payload[8] = {
+        E25_DIAG_VERSION,
+        E25_DIAG_DEVICE_CAR,
+        E25_DIAG_MESSAGE_CAR_TELEMETRY,
+        DIAG_MAX_STREAM_HZ,
+        (uint8_t)(CAR_DIAG_TELEMETRY_PAYLOAD_SIZE & 0xFFu),
+        (uint8_t)(CAR_DIAG_TELEMETRY_PAYLOAD_SIZE >> 8u),
+        0x03u,
+        0u,
+    };
+
+    SendDiagFrame(E25_DIAG_MESSAGE_HELLO, payload, sizeof(payload));
+}
+
+static void SendCarTelemetry(void)
+{
+    app_state_snapshot_t state;
+    uint8_t payload[CAR_DIAG_TELEMETRY_PAYLOAD_SIZE];
+    size_t payload_length;
+
+    AppState_GetSnapshot(&state);
+    payload_length = CarDiagTelemetry_Encode(&state,
+                                             payload,
+                                             sizeof(payload));
+
+    if (payload_length != 0u) {
+        SendDiagFrame(E25_DIAG_MESSAGE_CAR_TELEMETRY,
+                      payload,
+                      (uint16_t)payload_length);
+    }
+}
+
 static int ParsePair(const char *text, float *first, float *second)
 {
     char copy[64];
@@ -70,6 +150,7 @@ static void PrintHelp(void)
         "commands: help status stop estop clear "
         "mode,idle|manual|line|yaw|e25 twist,v,w motor,left,right "
         "yaw,deg e25 e25,laps,N e25,arm e25,start[,N] e25,reset "
+        "diag,hello diag,once diag,stream,Hz diag,off "
         "imu bmi088 encoder line buttons taskstat uartstat config\r\n");
 }
 
@@ -234,6 +315,25 @@ static void HandleCommand(char *line)
         AppState_RequestE25Reset();
         AppState_SetModeRequest(APP_MODE_E25);
         UartConsole_Printf("ok e25 reset to READY\r\n");
+    } else if (strcmp(line, "diag,hello") == 0) {
+        SendDiagHello();
+    } else if (strcmp(line, "diag,once") == 0) {
+        SendCarTelemetry();
+    } else if (strncmp(line, "diag,stream,", 12u) == 0) {
+        uint8_t rate_hz;
+
+        if (ParseDiagRate(line + 12u, &rate_hz) == 0) {
+            UartConsole_Printf("error usage diag,stream,1..50\r\n");
+            return;
+        }
+        s_diag_stream_hz = rate_hz;
+        s_diag_last_ms = 0u;
+        SendDiagHello();
+        UartConsole_Printf("ok diag stream=%u Hz\r\n",
+                           (unsigned)rate_hz);
+    } else if (strcmp(line, "diag,off") == 0) {
+        s_diag_stream_hz = 0u;
+        UartConsole_Printf("ok diag stream=off\r\n");
     } else if (strcmp(line, "imu") == 0) {
         app_state_snapshot_t state;
 
@@ -368,6 +468,9 @@ void ConsoleTask(void *argument)
     command_buffer_t wireless = {{0}, 0u};
 
     (void)argument;
+    s_diag_stream_hz = 0u;
+    s_diag_sequence = 0u;
+    s_diag_last_ms = 0u;
     UartConsole_Printf(
         "\r\nmspm0-car-25e boot; motors disabled\r\n");
     PrintHelp();
@@ -380,6 +483,16 @@ void ConsoleTask(void *argument)
         }
         while (WirelessUart_GetChar(&ch) != 0) {
             FeedChar(&wireless, ch);
+        }
+        if (s_diag_stream_hz != 0u) {
+            const uint32_t now_ms =
+                (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
+            const uint32_t period_ms = 1000u / s_diag_stream_hz;
+
+            if ((now_ms - s_diag_last_ms) >= period_ms) {
+                SendCarTelemetry();
+                s_diag_last_ms = now_ms;
+            }
         }
         vTaskDelayUntil(&next, pdMS_TO_TICKS(CAR_CONSOLE_PERIOD_MS));
     }

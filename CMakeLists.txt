@@ -27,6 +27,8 @@ set(APP_SOURCES
     Sources/sysmem.c
     Sources/syscalls.c
     Sources/app_state.c
+    Sources/e25_diag_protocol.c
+    Sources/car_diag_telemetry.c
     Sources/chassis_system.c
     Sources/interrupts.c
     Sources/uart_console.c

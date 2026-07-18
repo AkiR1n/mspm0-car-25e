@@ -43,3 +43,21 @@ target_include_directories(e25_mission_tests PRIVATE ../Control)
 target_compile_options(e25_mission_tests PRIVATE -Wall -Wextra -Werror)
 
 add_test(NAME e25_mission_tests COMMAND e25_mission_tests)
+
+add_executable(diag_protocol_tests
+    test_diag_protocol.c
+    ../Sources/e25_diag_protocol.c
+    ../Sources/car_diag_telemetry.c
+)
+target_include_directories(diag_protocol_tests PRIVATE
+    freertos_stubs
+    ../Sources
+    ../Control
+    ../Drivers/Hal
+    ../Drivers/Devices
+    ../third_party/Fusion
+)
+target_compile_options(diag_protocol_tests PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(diag_protocol_tests PRIVATE m)
+
+add_test(NAME diag_protocol_tests COMMAND diag_protocol_tests)

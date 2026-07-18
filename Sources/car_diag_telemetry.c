@@ -1,0 +1,84 @@
+#include "car_diag_telemetry.h"
+
+#include <string.h>
+
+_Static_assert(sizeof(float) == 4u, "diagnostic protocol requires float32");
+_Static_assert(sizeof(int64_t) == 8u, "diagnostic protocol requires int64");
+
+static void WriteU16(uint8_t *target, uint16_t value)
+{
+    target[0] = (uint8_t)(value & 0xFFu);
+    target[1] = (uint8_t)(value >> 8u);
+}
+
+static void WriteU32(uint8_t *target, uint32_t value)
+{
+    target[0] = (uint8_t)(value & 0xFFu);
+    target[1] = (uint8_t)((value >> 8u) & 0xFFu);
+    target[2] = (uint8_t)((value >> 16u) & 0xFFu);
+    target[3] = (uint8_t)(value >> 24u);
+}
+
+static void WriteI64(uint8_t *target, int64_t value)
+{
+    uint64_t bits;
+
+    memcpy(&bits, &value, sizeof(bits));
+    for (uint8_t index = 0u; index < 8u; ++index) {
+        target[index] = (uint8_t)(bits >> (8u * index));
+    }
+}
+
+static void WriteFloat(uint8_t *target, float value)
+{
+    uint32_t bits;
+
+    memcpy(&bits, &value, sizeof(bits));
+    WriteU32(target, bits);
+}
+
+size_t CarDiagTelemetry_Encode(const app_state_snapshot_t *state,
+                               uint8_t *payload,
+                               size_t payload_capacity)
+{
+    if ((state == NULL) || (payload == NULL) ||
+        (payload_capacity < CAR_DIAG_TELEMETRY_PAYLOAD_SIZE)) {
+        return 0u;
+    }
+
+    memset(payload, 0, CAR_DIAG_TELEMETRY_PAYLOAD_SIZE);
+    payload[0] = (uint8_t)state->active_mode;
+    payload[1] = state->estop_latched;
+    payload[2] = state->command.enabled;
+    payload[3] = (uint8_t)state->command.type;
+    payload[4] = state->imu.ready;
+    payload[5] = state->sensors.line_detected;
+    payload[6] = state->sensors.line_bits;
+    payload[7] = (uint8_t)state->e25.state;
+    payload[8] = (uint8_t)state->e25.fault;
+    payload[9] = state->e25.target_laps;
+    payload[10] = state->e25.completed_laps;
+    payload[11] = state->e25.vertex_in_lap;
+    payload[12] = state->sensors.button_mask;
+    WriteU16(&payload[14], (uint16_t)state->sensors.line_position);
+    WriteU32(&payload[16], state->uptime_ms);
+    WriteU32(&payload[20], state->imu.fault_flags);
+    WriteU32(&payload[24], state->e25.elapsed_ms);
+    WriteU32(&payload[28], state->e25.total_vertices);
+    WriteU32(&payload[32], state->control_stop_count);
+    WriteI64(&payload[36], state->sensors.left_count);
+    WriteI64(&payload[44], state->sensors.right_count);
+    WriteFloat(&payload[52], state->command.v_mps);
+    WriteFloat(&payload[56], state->command.w_radps);
+    WriteFloat(&payload[60], state->control.left_target_mps);
+    WriteFloat(&payload[64], state->control.left_measured_mps);
+    WriteFloat(&payload[68], state->control.right_target_mps);
+    WriteFloat(&payload[72], state->control.right_measured_mps);
+    WriteFloat(&payload[76], state->control.left_motor_duty);
+    WriteFloat(&payload[80], state->control.right_motor_duty);
+    WriteFloat(&payload[84], state->imu.yaw_deg);
+    WriteFloat(&payload[88], state->imu.gyro_z_dps);
+    WriteFloat(&payload[92], state->e25.phase);
+    WriteFloat(&payload[96], state->e25.requested_speed_mps);
+    return CAR_DIAG_TELEMETRY_PAYLOAD_SIZE;
+}

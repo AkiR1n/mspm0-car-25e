@@ -89,6 +89,8 @@ e25                          E25 state, laps, vertex, phase and fault
 e25,laps,<1..5>              Select the target lap count
 e25,arm / e25,start[,N]      Enter READY / start an explicit E25 mission
 e25,reset                    Explicitly reset the E25 mission to READY
+diag,stream,<1..50>          Enable COBS+CRC16 machine telemetry
+diag,off                     Disable the machine telemetry stream
 taskstat / uartstat / config Runtime diagnostics
 ```
 
@@ -102,6 +104,7 @@ wireless probe. Close the serial task before starting a debug or flash task.
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [E25 mission design](docs/E25_SOFTWARE_DESIGN.md)
+- [PC/Radxa diagnostic protocol](docs/DIAGNOSTIC_PROTOCOL.md)
 - [GPIO map](docs/GPIO_MAP.md)
 - [Wireless CMSIS-DAP](docs/WIRELESS_DAPLINK.md)
 - [Bring-up checklist](docs/BRINGUP_CHECKLIST.md)

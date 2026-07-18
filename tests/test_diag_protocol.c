@@ -1,0 +1,115 @@
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "car_diag_telemetry.h"
+#include "e25_diag_protocol.h"
+
+static uint16_t ReadU16(const uint8_t *source)
+{
+    return (uint16_t)((uint16_t)source[0] |
+                      ((uint16_t)source[1] << 8u));
+}
+
+static int64_t ReadI64(const uint8_t *source)
+{
+    uint64_t bits = 0u;
+    int64_t value;
+
+    for (uint8_t index = 0u; index < 8u; ++index) {
+        bits |= (uint64_t)source[index] << (8u * index);
+    }
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+static float ReadFloat(const uint8_t *source)
+{
+    const uint32_t bits = (uint32_t)source[0] |
+                          ((uint32_t)source[1] << 8u) |
+                          ((uint32_t)source[2] << 16u) |
+                          ((uint32_t)source[3] << 24u);
+    float value;
+
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+static void TestCrcAndCobsRoundTrip(void)
+{
+    const uint8_t known[] = "123456789";
+    const uint8_t payload[] = {0u, 1u, 2u, 0u, 3u, 4u, 0u};
+    uint8_t frame[E25_DIAG_MAX_ENCODED_FRAME];
+    e25_diag_message_t decoded;
+    const size_t length =
+        E25Diag_EncodeFrame(E25_DIAG_DEVICE_CAR,
+                            E25_DIAG_MESSAGE_CAR_TELEMETRY,
+                            0x1234u,
+                            0x89ABCDEFu,
+                            payload,
+                            sizeof(payload),
+                            frame,
+                            sizeof(frame));
+
+    assert(E25Diag_Crc16(known, sizeof(known) - 1u) == 0x29B1u);
+    assert(length > sizeof(payload));
+    assert(frame[0] == 0u);
+    assert(frame[length - 1u] == 0u);
+    assert(E25Diag_DecodeFrame(frame, length, &decoded) != 0u);
+    assert(decoded.device == E25_DIAG_DEVICE_CAR);
+    assert(decoded.message_type == E25_DIAG_MESSAGE_CAR_TELEMETRY);
+    assert(decoded.sequence == 0x1234u);
+    assert(decoded.timestamp_ms == 0x89ABCDEFu);
+    assert(decoded.payload_length == sizeof(payload));
+    assert(memcmp(decoded.payload, payload, sizeof(payload)) == 0);
+
+    frame[length - 2u] ^= 0x01u;
+    assert(E25Diag_DecodeFrame(frame, length, &decoded) == 0u);
+}
+
+static void TestCarTelemetryLayout(void)
+{
+    app_state_snapshot_t state;
+    uint8_t payload[CAR_DIAG_TELEMETRY_PAYLOAD_SIZE];
+
+    memset(&state, 0, sizeof(state));
+    state.active_mode = APP_MODE_E25;
+    state.estop_latched = 1u;
+    state.command.enabled = 1u;
+    state.command.type = CHASSIS_COMMAND_TWIST;
+    state.sensors.line_detected = 1u;
+    state.sensors.line_bits = 0x55u;
+    state.sensors.line_position = -30;
+    state.sensors.left_count = -1234567890123LL;
+    state.sensors.right_count = 1234567890123LL;
+    state.imu.ready = 1u;
+    state.imu.yaw_deg = 12.5f;
+    state.e25.state = E25_MISSION_RUNNING;
+    state.e25.fault = E25_FAULT_NONE;
+    state.e25.target_laps = 5u;
+    state.e25.completed_laps = 2u;
+    state.e25.phase = 0.625f;
+    state.control.left_measured_mps = 0.12f;
+
+    assert(CarDiagTelemetry_Encode(&state, payload, sizeof(payload)) ==
+           CAR_DIAG_TELEMETRY_PAYLOAD_SIZE);
+    assert(payload[0] == APP_MODE_E25);
+    assert(payload[1] == 1u);
+    assert(payload[6] == 0x55u);
+    assert(payload[9] == 5u);
+    assert(ReadU16(&payload[14]) == (uint16_t)-30);
+    assert(ReadI64(&payload[36]) == -1234567890123LL);
+    assert(ReadI64(&payload[44]) == 1234567890123LL);
+    assert(fabsf(ReadFloat(&payload[64]) - 0.12f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[84]) - 12.5f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[92]) - 0.625f) < 1e-6f);
+}
+
+int main(void)
+{
+    TestCrcAndCobsRoundTrip();
+    TestCarTelemetryLayout();
+    puts("diagnostic protocol tests passed");
+    return 0;
+}

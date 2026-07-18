@@ -83,6 +83,8 @@ e25                          E25 任务状态、圈数、顶点、相位和故�
 e25,laps,<1..5>              选择目标圈数
 e25,arm / e25,start[,N]      进入准备状态 / 启动指定圈数任务
 e25,reset                    明确复位到 E25 READY
+diag,stream,<1..50>          开启网页使用的 COBS+CRC16 遥测
+diag,off                     关闭机器遥测流
 taskstat / uartstat / config 运行状态和配置
 ```
 
@@ -96,6 +98,7 @@ VS Code 已提供 `cmsis-dap-info`、`flash-cmsis-dap`、`reset-cmsis-dap`、
 
 - [系统架构](docs/ARCHITECTURE.md)
 - [E25 任务状态机设计](docs/E25_SOFTWARE_DESIGN.md)
+- [PC/Radxa 诊断遥测协议](docs/DIAGNOSTIC_PROTOCOL.md)
 - [GPIO 对照表](docs/GPIO_MAP.md)
 - [无线 CMSIS-DAP 接线与使用](docs/WIRELESS_DAPLINK.md)
 - [首次上电检查](docs/BRINGUP_CHECKLIST.md)
