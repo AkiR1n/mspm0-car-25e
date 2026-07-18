@@ -59,9 +59,9 @@ at the configured 4 MHz SPI rate.
 | Function | Pin(s) |
 | --- | --- |
 | OLED I2C0 SDA / SCL | PA0 / PA1 |
-| KEY1 / KEY2 / KEY3 / KEY4 | PA23 / PA21 / PB18 / PA17 |
-| LED1 / LED2 | PA15 / PA22 |
-| Active-low buzzer | PB27 |
+| KEY1 / KEY2 / KEY3 / KEY4 | PA17 / PB18 / PA21 / PA23 |
+| LED1 / LED2 | PA15 / PA22 (current board only populates LED2) |
+| Active-high buzzer | PA2 |
 | UART0 TX / RX | PA10 / PA11 |
 | UART1 TX / RX | PA8 / PA9 |
 | SWDIO / SWCLK | PA19 / PA20 |

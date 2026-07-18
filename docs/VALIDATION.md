@@ -42,3 +42,93 @@ is required even though the template does not include a Flash driver.
 Lifted-wheel direction, encoder sign, line-array orientation and ground motion
 tests are intentionally vehicle-specific. Execute `BRINGUP_CHECKLIST.md` before
 using line or yaw closed-loop modes on a different chassis.
+
+## 2025 E Car Bring-Up (2026-07-18)
+
+Hardware: 2025 E car chassis, J-Link S/N 150711407, MSPM0G3507 car board,
+BMI088, seven-channel line array and both drive motors. The drive wheels were
+lifted for every powered test in this section.
+
+- J-Link reported 3.301-3.338 V target reference. Flash programming and verify
+  passed with `build/mspm0_car_25e.elf`.
+- Reset entered `IDLE` with both motor duties at zero.
+- BMI088 IDs were accelerometer `0x1E` and gyroscope `0x0F`; startup calibration
+  reached `ready=1`, `stable=1`, `bias=1` and `fault=0`.
+- A 59.99 s static run measured 400.174 Hz DRDY and +0.15290 degrees yaw change
+  (+0.0025488 degrees/s). Lost, timeout, read-error and overrun deltas were all
+  zero, with no fault samples.
+- Encoder isolation passed. Rotating either wheel forward changed only its own
+  logical count in the positive direction.
+- Line-array mapping passed: white `0x00`, center OUT4 `0x08`/position 0,
+  vehicle-left OUT1 `0x01`/position +30, and vehicle-right OUT7
+  `0x40`/position -30.
+- Left and right motors both moved the vehicle-forward direction for positive
+  wheel commands and the reverse direction for negative commands. Encoder
+  signs matched both directions.
+- `motor` and `twist` composition passed: positive linear speed drove both
+  wheels forward, while positive angular speed drove the left wheel backward
+  and the right wheel forward.
+- Manual commands expired and stopped automatically. An active `stop` returned
+  the system to `IDLE`, and `estop` stopped both motors and rejected a queued
+  wheel command while latched.
+- Hardware testing found that clearing ESTOP could expose a mode request queued
+  while the latch was active. `AppState_SetEstop(0)` now always requests
+  `IDLE`; a host regression test covers the exact ESTOP/queued-MANUAL/clear
+  sequence. Host tests pass 2/2 and the repaired firmware passed the same
+  sequence on hardware with zero encoder movement.
+
+The vehicle-specific button, OLED/signal, physical yaw and lifted line-control
+checks are recorded below. Wheel-speed response under ground load remains the
+next validation stage.
+
+The physical board wiring was corrected during the same bring-up: the buzzer
+is active-high on PA2, LED1 is PA15, and LED2 is PA22. Only LED2 is populated
+on the tested board. The earlier template mapping of an active-low buzzer on
+PB27 must not be used on this chassis.
+
+The EDA project defines physical KEY1/KEY2/KEY3/KEY4 as
+PA17/PB18/PA21/PA23. The copied template used the reverse logical order. A
+physical KEY1 press was consequently reported as logical KEY4 (`0x00000301`),
+which confirmed the mismatch. SysConfig now follows the EDA mapping.
+
+All four keys then passed on hardware. Short presses produced KEY1
+`0x00000001`, KEY2 `0x00000101`, KEY3 `0x00000201`, and KEY4 `0x00000301`.
+KEY2 entered `LINE` but kept `cmd=0` and both duties zero on white/no-line.
+KEY3 entered `YAW`; with its target set to the stationary current yaw, an
+independent two-second sample kept both duties at zero. KEY4 short returned to
+`IDLE`; a >=1 s KEY4 press produced `0x00000302` and latched `ESTOP`. Explicit
+`clear` returned to `IDLE`. A KEY1 press produced the expected short PA2 buzzer
+and populated PA22 LED2 indication.
+
+A manual vehicle-yaw check found another copied-template mismatch. From an
+initial -0.093 degrees, an approximately 90-degree counter-clockwise turn
+reported -89.962 degrees. Chassis positive angular velocity physically turns
+counter-clockwise, so the IMU sign was inconsistent with the chassis and yaw
+controller convention. `CAR_BMI088_CONFIG.gyro_sign[2]` was changed from -1 to
++1 so counter-clockwise yaw is positive. This requires a post-flash physical
+direction recheck before enabling yaw hold on the ground. The post-flash
+recheck passed: yaw changed from -0.010 degrees to +90.019 degrees after an
+approximately 90-degree counter-clockwise turn, with zero motor duty and no IMU
+faults.
+
+Lifted-wheel line-control direction also passed. With vehicle-left OUT1 active
+(`0x01`, position +30), line mode commanded `v=0.180 m/s`, `w=+0.067 rad/s`,
+left target 0.175 m/s and right target 0.185 m/s. With vehicle-right OUT7
+active (`0x40`, position -30), it commanded `w=-0.067 rad/s`, left target
+0.185 m/s and right target 0.175 m/s. Measured wheel speeds and count deltas
+followed the requested direction in both cases. For the moving line-loss test,
+KEY2 started line mode on center OUT4; removing the line stopped both wheels
+immediately. Final telemetry remained in `LINE` with `line=0x00`, `cmd=0`,
+both targets and duties zero, proving that the previous command was not held.
+
+The J-Link was then replaced by a Horco wireless CMSIS-DAP (`ef1a:74e5`,
+serial `3581740632`). `probe-rs info` identified the MSPM0G3507 debug port and
+CoreSight components. `probe-rs download --preverify --verify` completed using
+the current ELF, and the probe's CDC UART returned valid status frames through
+`/dev/ttyCMSIS-DAP` with no UART0 errors. The probe and UART interfaces cannot
+be opened concurrently on this device, so the serial terminal must be closed
+before a debug/download operation. Normal `probe-rs reset` passed, and the
+firmware returned to `IDLE` with IMU and UART0 diagnostics clean. An
+under-reset attach reaches the TI debug port but fails during MSPM0 AP type
+handling, so that optional connection mode remains a host-tool compatibility
+limitation.

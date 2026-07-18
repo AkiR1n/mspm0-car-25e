@@ -21,7 +21,7 @@ baseline; this repository is the problem-specific derivative.
 - BMI088 SPI driver based on Bosch BMI08x SensorAPI
 - 400 Hz gyro DRDY acquisition with a 1 MHz MCU timestamp
 - Startup gyro bias calibration and x-io Fusion yaw pipeline
-- 128x64 I2C OLED, four buttons, LEDs and active-low buzzer
+- 128x64 I2C OLED, four buttons, LEDs and active-high buzzer
 - UART0 console and UART1 wireless-console mirror
 - SysConfig, CMake, VS Code tasks, J-Link script and host control tests
 
@@ -84,15 +84,21 @@ motor,<left m/s>,<right m/s> Timed manual wheel-speed command
 mode,line                    Start line-follow mode
 yaw,<degrees>                Hold a yaw target when IMU is ready
 imu / bmi088 / encoder / line Sensor diagnostics and raw BMI088 sample
+buttons                      Current key mask and last short/long event
 taskstat / uartstat / config Runtime diagnostics
 ```
 
 `motor` accepts wheel speed in metres per second, not raw PWM duty.
 
+VS Code includes `cmsis-dap-info`, `flash-cmsis-dap`, `reset-cmsis-dap`,
+`serial-cmsis-dap` and `imu-static-check-cmsis-dap` tasks for the tested Horco
+wireless probe. Close the serial task before starting a debug or flash task.
+
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [GPIO map](docs/GPIO_MAP.md)
+- [Wireless CMSIS-DAP](docs/WIRELESS_DAPLINK.md)
 - [Bring-up checklist](docs/BRINGUP_CHECKLIST.md)
 - [Porting guide](docs/PORTING_GUIDE.md)
 - [Validation record](docs/VALIDATION.md)

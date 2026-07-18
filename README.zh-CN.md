@@ -78,15 +78,21 @@ motor,<左轮m/s>,<右轮m/s>    带超时的左右轮速命令
 mode,line                    进入循迹模式
 yaw,<角度>                   IMU ready 后执行航向保持
 imu / bmi088 / encoder / line IMU 状态、BMI088 原始值和传感器诊断
+buttons                      当前按键掩码和最后一次短按/长按事件
 taskstat / uartstat / config 运行状态和配置
 ```
 
 `motor` 参数是轮速，不是裸 PWM 占空比。
 
+VS Code 已提供 `cmsis-dap-info`、`flash-cmsis-dap`、`reset-cmsis-dap`、
+`serial-cmsis-dap` 和 `imu-static-check-cmsis-dap` 任务。运行识别、刷写或
+复位任务前，需要先终止无线串口任务。
+
 ## 文档
 
 - [系统架构](docs/ARCHITECTURE.md)
 - [GPIO 对照表](docs/GPIO_MAP.md)
+- [无线 CMSIS-DAP 接线与使用](docs/WIRELESS_DAPLINK.md)
 - [首次上电检查](docs/BRINGUP_CHECKLIST.md)
 - [移植和改车指南](docs/PORTING_GUIDE.md)
 - [构建与实板验证记录](docs/VALIDATION.md)

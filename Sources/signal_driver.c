@@ -83,14 +83,14 @@ static uint8_t Priority(signal_event_t event) {
 static void SetOutputs(uint8_t led_on, uint8_t buzzer_on) {
 #if CAR_ENABLE_SIGNAL
     if (led_on != 0u) {
-        DL_GPIO_setPins(GPIO_LED_PIN_2_PORT, GPIO_LED_PIN_2_PIN);
+        DL_GPIO_setPins(GPIO_LED_PORT, GPIO_LED_PIN_2_PIN);
     } else {
-        DL_GPIO_clearPins(GPIO_LED_PIN_2_PORT, GPIO_LED_PIN_2_PIN);
+        DL_GPIO_clearPins(GPIO_LED_PORT, GPIO_LED_PIN_2_PIN);
     }
     if (buzzer_on != 0u) {
-        DL_GPIO_clearPins(GPIO_LED_PIN_BEEP_PORT, GPIO_LED_PIN_BEEP_PIN);
+        DL_GPIO_setPins(GPIO_LED_PORT, GPIO_LED_PIN_BEEP_PIN);
     } else {
-        DL_GPIO_setPins(GPIO_LED_PIN_BEEP_PORT, GPIO_LED_PIN_BEEP_PIN);
+        DL_GPIO_clearPins(GPIO_LED_PORT, GPIO_LED_PIN_BEEP_PIN);
     }
 #else
     (void)led_on;

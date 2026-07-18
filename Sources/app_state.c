@@ -63,7 +63,8 @@ void AppState_SetEstop(uint8_t latched) {
     s_state.estop_latched = (latched != 0u) ? 1u : 0u;
     if (s_state.estop_latched != 0u) {
         s_state.request.requested_mode = APP_MODE_ESTOP;
-    } else if (s_state.request.requested_mode == APP_MODE_ESTOP) {
+    } else {
+        /* Clearing ESTOP must never resume a request queued while latched. */
         s_state.request.requested_mode = APP_MODE_IDLE;
     }
     ++s_state.request.sequence;

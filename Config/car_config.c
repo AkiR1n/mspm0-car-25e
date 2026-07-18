@@ -99,6 +99,6 @@ const bmi088_imu_config_t CAR_BMI088_CONFIG = {
     .bias_std_limit_dps = 0.15f,
     .bias_abs_limit_dps = 2.0f,
     .accel_sign = {1, 1, 1},
-    .gyro_sign = {1, 1, -1},
+    .gyro_sign = {1, 1, 1},
     .gyro_scale = {1.0f, 1.0f, 0.9882550f},
 };

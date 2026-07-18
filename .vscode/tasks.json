@@ -53,6 +53,69 @@
       "problemMatcher": []
     },
     {
+      "label": "cmsis-dap-info",
+      "type": "process",
+      "command": "${env:HOME}/.local/bin/probe-rs",
+      "args": [
+        "info",
+        "--probe", "ef1a:74e5:3581740632",
+        "--chip", "MSPM0G3507",
+        "--protocol", "swd",
+        "--speed", "1000"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "flash-cmsis-dap",
+      "type": "process",
+      "command": "${workspaceFolder}/tools/flash_cmsis_dap.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["build"],
+      "dependsOrder": "sequence",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "reset-cmsis-dap",
+      "type": "process",
+      "command": "${env:HOME}/.local/bin/probe-rs",
+      "args": [
+        "reset",
+        "--probe", "ef1a:74e5:3581740632",
+        "--chip", "MSPM0G3507",
+        "--protocol", "swd",
+        "--speed", "1000"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "serial-cmsis-dap",
+      "type": "process",
+      "command": "picocom",
+      "args": ["--nolock", "--noreset", "-b", "115200", "/dev/ttyCMSIS-DAP"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "focus": true, "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "imu-static-check-cmsis-dap",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "tools/imu_static_check.py",
+        "--port", "/dev/ttyCMSIS-DAP",
+        "--duration", "60",
+        "--output", "logs/imu-static-cmsis-dap.csv"
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
       "label": "host-tests",
       "type": "process",
       "command": "${workspaceFolder}/tools/test.sh",

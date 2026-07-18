@@ -256,34 +256,34 @@ bool SYSCFG_DL_SYSCTL_SYSPLL_init(void);
 #define GPIO_TRM_PIN_OUT7_PORT                                           (GPIOA)
 #define GPIO_TRM_PIN_OUT7_PIN                                   (DL_GPIO_PIN_25)
 #define GPIO_TRM_PIN_OUT7_IOMUX                                  (IOMUX_PINCM55)
+/* Port definition for Pin Group GPIO_LED */
+#define GPIO_LED_PORT                                                    (GPIOA)
+
 /* Defines for PIN_1: GPIOA.15 with pinCMx 37 on package pin 8 */
-#define GPIO_LED_PIN_1_PORT                                              (GPIOA)
 #define GPIO_LED_PIN_1_PIN                                      (DL_GPIO_PIN_15)
 #define GPIO_LED_PIN_1_IOMUX                                     (IOMUX_PINCM37)
 /* Defines for PIN_2: GPIOA.22 with pinCMx 47 on package pin 18 */
-#define GPIO_LED_PIN_2_PORT                                              (GPIOA)
 #define GPIO_LED_PIN_2_PIN                                      (DL_GPIO_PIN_22)
 #define GPIO_LED_PIN_2_IOMUX                                     (IOMUX_PINCM47)
-/* Defines for PIN_BEEP: GPIOB.27 with pinCMx 58 on package pin 29 */
-#define GPIO_LED_PIN_BEEP_PORT                                           (GPIOB)
-#define GPIO_LED_PIN_BEEP_PIN                                   (DL_GPIO_PIN_27)
-#define GPIO_LED_PIN_BEEP_IOMUX                                  (IOMUX_PINCM58)
-/* Defines for Key_1: GPIOA.23 with pinCMx 53 on package pin 24 */
+/* Defines for PIN_BEEP: GPIOA.2 with pinCMx 7 on package pin 42 */
+#define GPIO_LED_PIN_BEEP_PIN                                    (DL_GPIO_PIN_2)
+#define GPIO_LED_PIN_BEEP_IOMUX                                   (IOMUX_PINCM7)
+/* Defines for Key_1: GPIOA.17 with pinCMx 39 on package pin 10 */
 #define GPIO_Switch_Key_1_PORT                                           (GPIOA)
-#define GPIO_Switch_Key_1_PIN                                   (DL_GPIO_PIN_23)
-#define GPIO_Switch_Key_1_IOMUX                                  (IOMUX_PINCM53)
-/* Defines for Key_2: GPIOA.21 with pinCMx 46 on package pin 17 */
-#define GPIO_Switch_Key_2_PORT                                           (GPIOA)
-#define GPIO_Switch_Key_2_PIN                                   (DL_GPIO_PIN_21)
-#define GPIO_Switch_Key_2_IOMUX                                  (IOMUX_PINCM46)
-/* Defines for Key_3: GPIOB.18 with pinCMx 44 on package pin 15 */
-#define GPIO_Switch_Key_3_PORT                                           (GPIOB)
-#define GPIO_Switch_Key_3_PIN                                   (DL_GPIO_PIN_18)
-#define GPIO_Switch_Key_3_IOMUX                                  (IOMUX_PINCM44)
-/* Defines for Key_4: GPIOA.17 with pinCMx 39 on package pin 10 */
+#define GPIO_Switch_Key_1_PIN                                   (DL_GPIO_PIN_17)
+#define GPIO_Switch_Key_1_IOMUX                                  (IOMUX_PINCM39)
+/* Defines for Key_2: GPIOB.18 with pinCMx 44 on package pin 15 */
+#define GPIO_Switch_Key_2_PORT                                           (GPIOB)
+#define GPIO_Switch_Key_2_PIN                                   (DL_GPIO_PIN_18)
+#define GPIO_Switch_Key_2_IOMUX                                  (IOMUX_PINCM44)
+/* Defines for Key_3: GPIOA.21 with pinCMx 46 on package pin 17 */
+#define GPIO_Switch_Key_3_PORT                                           (GPIOA)
+#define GPIO_Switch_Key_3_PIN                                   (DL_GPIO_PIN_21)
+#define GPIO_Switch_Key_3_IOMUX                                  (IOMUX_PINCM46)
+/* Defines for Key_4: GPIOA.23 with pinCMx 53 on package pin 24 */
 #define GPIO_Switch_Key_4_PORT                                           (GPIOA)
-#define GPIO_Switch_Key_4_PIN                                   (DL_GPIO_PIN_17)
-#define GPIO_Switch_Key_4_IOMUX                                  (IOMUX_PINCM39)
+#define GPIO_Switch_Key_4_PIN                                   (DL_GPIO_PIN_23)
+#define GPIO_Switch_Key_4_IOMUX                                  (IOMUX_PINCM53)
 /* Port definition for Pin Group GPIO_BMI088 */
 #define GPIO_BMI088_PORT                                                 (GPIOB)
 

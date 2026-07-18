@@ -53,7 +53,7 @@ static void PrintHelp(void)
     UartConsole_Printf(
         "commands: help status stop estop clear "
         "mode,idle|manual|line|yaw twist,v,w motor,left,right "
-        "yaw,deg imu bmi088 encoder line taskstat uartstat config\r\n");
+        "yaw,deg imu bmi088 encoder line buttons taskstat uartstat config\r\n");
 }
 
 static void PrintStatus(void)
@@ -224,6 +224,14 @@ static void HandleCommand(char *line)
             (unsigned)state.sensors.line_bits,
             (unsigned)state.sensors.line_detected,
             (int)state.sensors.line_position);
+    } else if (strcmp(line, "buttons") == 0) {
+        app_state_snapshot_t state;
+
+        AppState_GetSnapshot(&state);
+        UartConsole_Printf(
+            "buttons mask=0x%02X last=0x%08lX\r\n",
+            (unsigned)state.sensors.button_mask,
+            (unsigned long)state.last_event);
     } else if (strcmp(line, "taskstat") == 0) {
         UartConsole_Printf(
             "taskstat tasks=%lu heap_free=%lu heap_min=%lu\r\n",
