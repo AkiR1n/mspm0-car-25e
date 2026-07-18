@@ -21,7 +21,7 @@ if pgrep -x picocom >/dev/null; then
     exit 1
 fi
 
-exec "${PROBE_RS}" download \
+"${PROBE_RS}" download \
     --probe "${PROBE_ID}" \
     --chip MSPM0G3507 \
     --protocol swd \
@@ -30,3 +30,9 @@ exec "${PROBE_RS}" download \
     --verify \
     --disable-progressbars \
     "${ELF_PATH}"
+
+"${PROBE_RS}" reset \
+    --probe "${PROBE_ID}" \
+    --chip MSPM0G3507 \
+    --protocol swd \
+    --speed 1000
