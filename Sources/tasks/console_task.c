@@ -31,6 +31,22 @@ static int ParseFloat(const char *text, float *value)
     return ((*end == '\0') && (end != text)) ? 1 : 0;
 }
 
+static int ParseLaps(const char *text, uint8_t *laps)
+{
+    char *end;
+    unsigned long value;
+
+    if ((text == NULL) || (laps == NULL)) {
+        return 0;
+    }
+    value = strtoul(text, &end, 10);
+    if ((*end != '\0') || (end == text) || (value < 1u) || (value > 5u)) {
+        return 0;
+    }
+    *laps = (uint8_t)value;
+    return 1;
+}
+
 static int ParsePair(const char *text, float *first, float *second)
 {
     char copy[64];
@@ -52,8 +68,29 @@ static void PrintHelp(void)
 {
     UartConsole_Printf(
         "commands: help status stop estop clear "
-        "mode,idle|manual|line|yaw twist,v,w motor,left,right "
-        "yaw,deg imu bmi088 encoder line buttons taskstat uartstat config\r\n");
+        "mode,idle|manual|line|yaw|e25 twist,v,w motor,left,right "
+        "yaw,deg e25 e25,laps,N e25,arm e25,start[,N] e25,reset "
+        "imu bmi088 encoder line buttons taskstat uartstat config\r\n");
+}
+
+static void PrintE25(void)
+{
+    app_state_snapshot_t state;
+
+    AppState_GetSnapshot(&state);
+    UartConsole_Printf(
+        "e25 state=%s fault=%s target=%u laps=%u vertex=%u total=%lu "
+        "phase=%.4f elapsed=%lu drive=%u speed=%.3f\r\n",
+        E25Mission_StateName(state.e25.state),
+        E25Mission_FaultName(state.e25.fault),
+        (unsigned)state.e25.target_laps,
+        (unsigned)state.e25.completed_laps,
+        (unsigned)state.e25.vertex_in_lap,
+        (unsigned long)state.e25.total_vertices,
+        (double)state.e25.phase,
+        (unsigned long)state.e25.elapsed_ms,
+        (unsigned)state.e25.drive_enabled,
+        (double)state.e25.requested_speed_mps);
 }
 
 static void PrintStatus(void)
@@ -116,6 +153,9 @@ static void HandleCommand(char *line)
             AppState_SetModeRequest(APP_MODE_LINE_FOLLOW);
         } else if (strcmp(mode, "yaw") == 0) {
             AppState_SetModeRequest(APP_MODE_YAW_HOLD);
+        } else if (strcmp(mode, "e25") == 0) {
+            AppState_RequestE25Reset();
+            AppState_SetModeRequest(APP_MODE_E25);
         } else {
             UartConsole_Printf("error invalid mode\r\n");
             return;
@@ -156,6 +196,44 @@ static void HandleCommand(char *line)
         AppState_SetTargetYaw(target);
         AppState_SetModeRequest(APP_MODE_YAW_HOLD);
         UartConsole_Printf("ok yaw target %.2f\r\n", (double)target);
+    } else if (strcmp(line, "e25") == 0) {
+        PrintE25();
+    } else if (strncmp(line, "e25,laps,", 9u) == 0) {
+        uint8_t laps;
+
+        if (ParseLaps(line + 9u, &laps) == 0) {
+            UartConsole_Printf("error usage e25,laps,1..5\r\n");
+            return;
+        }
+        AppState_SetE25TargetLaps(laps);
+        AppState_RequestE25Reset();
+        UartConsole_Printf("ok e25 target laps=%u\r\n", (unsigned)laps);
+    } else if (strcmp(line, "e25,arm") == 0) {
+        AppState_RequestE25Reset();
+        AppState_SetModeRequest(APP_MODE_E25);
+        UartConsole_Printf("ok e25 armed; waiting for start\r\n");
+    } else if (strcmp(line, "e25,start") == 0) {
+        AppState_RequestE25Reset();
+        AppState_SetModeRequest(APP_MODE_E25);
+        AppState_RequestE25Start();
+        UartConsole_Printf("ok e25 start requested\r\n");
+    } else if (strncmp(line, "e25,start,", 10u) == 0) {
+        uint8_t laps;
+
+        if (ParseLaps(line + 10u, &laps) == 0) {
+            UartConsole_Printf("error usage e25,start,1..5\r\n");
+            return;
+        }
+        AppState_SetE25TargetLaps(laps);
+        AppState_RequestE25Reset();
+        AppState_SetModeRequest(APP_MODE_E25);
+        AppState_RequestE25Start();
+        UartConsole_Printf("ok e25 start requested laps=%u\r\n",
+                           (unsigned)laps);
+    } else if (strcmp(line, "e25,reset") == 0) {
+        AppState_RequestE25Reset();
+        AppState_SetModeRequest(APP_MODE_E25);
+        UartConsole_Printf("ok e25 reset to READY\r\n");
     } else if (strcmp(line, "imu") == 0) {
         app_state_snapshot_t state;
 

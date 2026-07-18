@@ -1,5 +1,6 @@
 #include "app_task.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "FreeRTOS.h"
@@ -22,6 +23,46 @@ static void HandleButton(const button_event_t *event, const app_state_snapshot_t
     if (event->type == BUTTON_EVENT_LONG) {
         if (event->id == BUTTON_ID_4) {
             AppState_SetEstop(1u);
+        } else if ((event->id == BUTTON_ID_2) &&
+                   (state->estop_latched == 0u)) {
+            AppState_RequestE25Reset();
+            AppState_SetModeRequest(APP_MODE_E25);
+        }
+        return;
+    }
+
+    if (state->active_mode == APP_MODE_E25) {
+        switch (event->id) {
+        case BUTTON_ID_1:
+            if (state->e25.state == E25_MISSION_READY) {
+                const uint8_t laps =
+                    (state->request.e25_target_laps > 1u)
+                        ? (uint8_t)(state->request.e25_target_laps - 1u)
+                        : 5u;
+                AppState_SetE25TargetLaps(laps);
+                AppState_RequestE25Reset();
+            }
+            break;
+        case BUTTON_ID_2:
+            if (state->e25.state == E25_MISSION_READY) {
+                const uint8_t laps =
+                    (state->request.e25_target_laps < 5u)
+                        ? (uint8_t)(state->request.e25_target_laps + 1u)
+                        : 1u;
+                AppState_SetE25TargetLaps(laps);
+                AppState_RequestE25Reset();
+            }
+            break;
+        case BUTTON_ID_3:
+            if (state->e25.state == E25_MISSION_READY) {
+                AppState_RequestE25Start();
+            }
+            break;
+        case BUTTON_ID_4:
+            AppState_SetModeRequest(APP_MODE_IDLE);
+            break;
+        default:
+            break;
         }
         return;
     }
@@ -53,19 +94,45 @@ static void OnModeChanged(app_mode_t previous, app_mode_t next) {
     YawController_Reset(ChassisSystem_GetYawController());
     if (next == APP_MODE_ESTOP) {
         SignalDriver_Emit(SIGNAL_EVENT_FAULT);
-    } else if ((previous == APP_MODE_IDLE) && (next != APP_MODE_IDLE)) {
+    } else if ((previous == APP_MODE_IDLE) &&
+               (next != APP_MODE_IDLE) &&
+               (next != APP_MODE_E25)) {
         SignalDriver_Emit(SIGNAL_EVENT_START);
     } else if ((next == APP_MODE_IDLE) && (previous != APP_MODE_BOOT)) {
         SignalDriver_Emit(SIGNAL_EVENT_STOP);
     }
 }
 
+static float EncoderDistanceM(int64_t count, const encoder_cfg_t *config)
+{
+    if ((config == NULL) || (config->pulses_per_revolution == 0u)) {
+        return 0.0f;
+    }
+    return (float)count * (2.0f * 3.14159265f * config->wheel_radius_m) /
+           (float)config->pulses_per_revolution;
+}
+
+static float AverageDistanceM(const car_sensor_snapshot_t *sensors)
+{
+    if (sensors == NULL) {
+        return 0.0f;
+    }
+    return 0.5f *
+           (EncoderDistanceM(sensors->left_count, &CAR_LEFT_ENCODER_CONFIG) +
+            EncoderDistanceM(sensors->right_count, &CAR_RIGHT_ENCODER_CONFIG));
+}
+
 void AppTask(void *argument) {
     TickType_t next = xTaskGetTickCount();
     app_mode_t active_mode = APP_MODE_BOOT;
     const float dt_s = (float)CAR_APP_PERIOD_MS / 1000.0f;
+    e25_mission_t e25_mission;
+    e25_corner_detector_t e25_corner;
+    uint32_t last_e25_start_sequence = 0u;
+    uint32_t last_e25_reset_sequence = 0u;
 
     (void)argument;
+    E25Mission_Init(&e25_mission, &CAR_E25_MISSION_CONFIG);
     AppState_SetBootComplete(1u);
 #if !CAR_ENABLE_BMI088
     SignalDriver_Emit(SIGNAL_EVENT_READY);
@@ -77,6 +144,9 @@ void AppTask(void *argument) {
         chassis_command_t command;
         button_event_t event;
         app_mode_t requested_mode;
+        uint8_t entered_e25 = 0u;
+        const uint32_t now_ms =
+            (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
 
 #if CAR_ENABLE_BUTTONS
         Buttons_Update(CAR_APP_PERIOD_MS);
@@ -92,14 +162,75 @@ void AppTask(void *argument) {
         AppState_GetRequest(&request);
         requested_mode = (state.estop_latched != 0u) ? APP_MODE_ESTOP : request.requested_mode;
         if (requested_mode != active_mode) {
+            if ((active_mode == APP_MODE_E25) &&
+                (requested_mode != APP_MODE_E25) &&
+                ((e25_mission.output.state == E25_MISSION_READY) ||
+                 (e25_mission.output.state == E25_MISSION_RUNNING) ||
+                 (e25_mission.output.state == E25_MISSION_STOPPING))) {
+                E25Mission_Abort(&e25_mission,
+                                 (requested_mode == APP_MODE_ESTOP)
+                                     ? E25_FAULT_ESTOP
+                                     : E25_FAULT_ABORTED,
+                                 now_ms);
+                AppState_PublishE25(&e25_mission.output);
+            }
             OnModeChanged(active_mode, requested_mode);
             active_mode = requested_mode;
             AppState_SetActiveMode(active_mode);
+            if (active_mode == APP_MODE_E25) {
+                const float distance_m = AverageDistanceM(&state.sensors);
+
+                E25Mission_Reset(&e25_mission);
+                (void)E25Mission_Arm(&e25_mission,
+                                     request.e25_target_laps,
+                                     now_ms,
+                                     distance_m);
+                E25CornerDetector_Init(&e25_corner,
+                                       &CAR_E25_CORNER_CONFIG,
+                                       now_ms,
+                                       distance_m);
+                entered_e25 = 1u;
+            }
+        }
+
+        if (request.e25_reset_sequence != last_e25_reset_sequence) {
+            last_e25_reset_sequence = request.e25_reset_sequence;
+            if (active_mode == APP_MODE_E25) {
+                const float distance_m = AverageDistanceM(&state.sensors);
+
+                E25Mission_Reset(&e25_mission);
+                (void)E25Mission_Arm(&e25_mission,
+                                     request.e25_target_laps,
+                                     now_ms,
+                                     distance_m);
+                E25CornerDetector_Init(&e25_corner,
+                                       &CAR_E25_CORNER_CONFIG,
+                                       now_ms,
+                                       distance_m);
+            }
+        }
+        if (request.e25_start_sequence != last_e25_start_sequence) {
+            last_e25_start_sequence = request.e25_start_sequence;
+            if (active_mode == APP_MODE_E25) {
+                const float distance_m = AverageDistanceM(&state.sensors);
+
+                if (entered_e25 == 0u) {
+                    E25CornerDetector_Init(&e25_corner,
+                                           &CAR_E25_CORNER_CONFIG,
+                                           now_ms,
+                                           distance_m);
+                }
+                if (E25Mission_Start(&e25_mission,
+                                     now_ms,
+                                     distance_m) != 0u) {
+                    SignalDriver_Emit(SIGNAL_EVENT_START);
+                }
+            }
         }
 
         memset(&command, 0, sizeof(command));
         command.source_mode = active_mode;
-        command.updated_ms = (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
+        command.updated_ms = now_ms;
 
         switch (active_mode) {
         case APP_MODE_MANUAL:
@@ -136,6 +267,61 @@ void AppTask(void *argument) {
                                          state.imu.yaw_deg, state.imu.gyro_z_dps, dt_s);
             }
             break;
+        case APP_MODE_E25: {
+            const float distance_m = AverageDistanceM(&state.sensors);
+            e25_mission_input_t input = {
+                .now_ms = now_ms,
+                .distance_m = distance_m,
+                .line_detected = state.sensors.line_detected,
+                .imu_healthy = ((state.imu.ready != 0u) &&
+                                (state.imu.fault_flags == 0u))
+                                   ? 1u
+                                   : 0u,
+                .supervisor_link_healthy = 1u,
+                .vehicle_stopped =
+                    ((fabsf(state.sensors.left_speed_mps) < 0.01f) &&
+                     (fabsf(state.sensors.right_speed_mps) < 0.01f))
+                        ? 1u
+                        : 0u,
+                .corner_event = 0u,
+            };
+
+#if CAR_ENABLE_LINE_SENSOR
+            if (e25_mission.output.state == E25_MISSION_RUNNING) {
+                input.corner_event =
+                    E25CornerDetector_Update(&e25_corner,
+                                             now_ms,
+                                             distance_m,
+                                             state.sensors.line_detected,
+                                             state.sensors.line_bits);
+            }
+#endif
+            E25Mission_Step(&e25_mission, &input);
+            AppState_PublishE25(&e25_mission.output);
+            if (e25_mission.output.fault_event != 0u) {
+                SignalDriver_Emit(SIGNAL_EVENT_FAULT);
+            } else if (e25_mission.output.finish_event != 0u) {
+                SignalDriver_Emit(SIGNAL_EVENT_STOP);
+            }
+#if CAR_ENABLE_LINE_SENSOR
+            if (e25_mission.output.drive_enabled != 0u) {
+                const float line_error =
+                    (float)state.sensors.line_position / 30.0f;
+                const float steer =
+                    LineController_Update(ChassisSystem_GetLineController(),
+                                          line_error,
+                                          state.sensors.line_bits,
+                                          state.sensors.line_detected,
+                                          dt_s);
+
+                command.enabled = 1u;
+                command.type = CHASSIS_COMMAND_TWIST;
+                command.v_mps = e25_mission.output.requested_speed_mps;
+                command.w_radps = CAR_LINE_STEER_SIGN * steer;
+            }
+#endif
+            break;
+        }
         case APP_MODE_BOOT:
         case APP_MODE_IDLE:
         case APP_MODE_ESTOP:

@@ -16,6 +16,7 @@ void AppState_Init(void) {
     s_state.active_mode = APP_MODE_BOOT;
     s_state.request.requested_mode = APP_MODE_IDLE;
     s_state.request.manual_type = CHASSIS_COMMAND_TWIST;
+    s_state.request.e25_target_laps = 1u;
 }
 
 void AppState_SetBootComplete(uint8_t complete) {
@@ -54,6 +55,29 @@ void AppState_SetManualWheels(float left_mps, float right_mps) {
 void AppState_SetTargetYaw(float yaw_deg) {
     Lock();
     s_state.request.target_yaw_deg = yaw_deg;
+    ++s_state.request.sequence;
+    Unlock();
+}
+
+void AppState_SetE25TargetLaps(uint8_t target_laps) {
+    Lock();
+    s_state.request.e25_target_laps = target_laps;
+    ++s_state.request.sequence;
+    Unlock();
+}
+
+void AppState_RequestE25Start(void) {
+    Lock();
+    if (s_state.estop_latched == 0u) {
+        ++s_state.request.e25_start_sequence;
+        ++s_state.request.sequence;
+    }
+    Unlock();
+}
+
+void AppState_RequestE25Reset(void) {
+    Lock();
+    ++s_state.request.e25_reset_sequence;
     ++s_state.request.sequence;
     Unlock();
 }
@@ -134,6 +158,15 @@ void AppState_PublishControl(const chassis_debug_t *control, uint8_t stopped) {
     Unlock();
 }
 
+void AppState_PublishE25(const e25_mission_output_t *output) {
+    if (output == NULL) {
+        return;
+    }
+    Lock();
+    s_state.e25 = *output;
+    Unlock();
+}
+
 void AppState_SetLastEvent(uint32_t event) {
     Lock();
     s_state.last_event = event;
@@ -162,6 +195,8 @@ const char *AppState_ModeName(app_mode_t mode) {
         return "LINE";
     case APP_MODE_YAW_HOLD:
         return "YAW";
+    case APP_MODE_E25:
+        return "E25";
     case APP_MODE_ESTOP:
         return "ESTOP";
     default:

@@ -79,6 +79,10 @@ mode,line                    进入循迹模式
 yaw,<角度>                   IMU ready 后执行航向保持
 imu / bmi088 / encoder / line IMU 状态、BMI088 原始值和传感器诊断
 buttons                      当前按键掩码和最后一次短按/长按事件
+e25                          E25 任务状态、圈数、顶点、相位和故障
+e25,laps,<1..5>              选择目标圈数
+e25,arm / e25,start[,N]      进入准备状态 / 启动指定圈数任务
+e25,reset                    明确复位到 E25 READY
 taskstat / uartstat / config 运行状态和配置
 ```
 
@@ -91,6 +95,7 @@ VS Code 已提供 `cmsis-dap-info`、`flash-cmsis-dap`、`reset-cmsis-dap`、
 ## 文档
 
 - [系统架构](docs/ARCHITECTURE.md)
+- [E25 任务状态机设计](docs/E25_SOFTWARE_DESIGN.md)
 - [GPIO 对照表](docs/GPIO_MAP.md)
 - [无线 CMSIS-DAP 接线与使用](docs/WIRELESS_DAPLINK.md)
 - [首次上电检查](docs/BRINGUP_CHECKLIST.md)

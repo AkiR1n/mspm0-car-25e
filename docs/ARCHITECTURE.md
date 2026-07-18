@@ -47,11 +47,17 @@ consumer. TIMA1 is the 10 ms encoder sampling clock; TIMG0 is a free-running
 - `MANUAL`: timed `twist` or wheel-speed commands.
 - `LINE`: low-speed line following; lost line means stopped command.
 - `YAW`: zero-linear-speed yaw target control; requires healthy IMU.
+- `E25`: explicitly armed 1-5 lap mission with debounced corner counting,
+  progress phase, finish stopping and latched mission faults.
 - `ESTOP`: latched stopped state.
 
 All modes publish a `chassis_command_t`. Only the control task is allowed to
 apply commands to the chassis. This keeps timeout, ESTOP and output limits in
 one place.
+
+The E25 route and corner detector remain pure control modules called by the
+application task. See `docs/E25_SOFTWARE_DESIGN.md`; its physical thresholds
+remain pending route validation.
 
 ## BMI088 Pipeline
 

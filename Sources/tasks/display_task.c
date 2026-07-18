@@ -50,14 +50,29 @@ void DisplayTask(void *argument)
         AppState_GetSnapshot(&state);
         snprintf(current[0], sizeof(current[0]), "MODE:%s",
                  AppState_ModeName(state.active_mode));
-        snprintf(current[1], sizeof(current[1]), "STATE:%s",
-                 (state.estop_latched != 0u) ? "ESTOP" :
-                 ((state.command.enabled != 0u) ? "RUN" : "STOP"));
+        if (state.active_mode == APP_MODE_E25) {
+            snprintf(current[1], sizeof(current[1]), "E25:%s",
+                     E25Mission_StateName(state.e25.state));
+        } else {
+            snprintf(current[1], sizeof(current[1]), "STATE:%s",
+                     (state.estop_latched != 0u) ? "ESTOP" :
+                     ((state.command.enabled != 0u) ? "RUN" : "STOP"));
+        }
         snprintf(current[2], sizeof(current[2]), "IMU:%s F:%04lX",
                  ImuStatus(&state.imu),
                  (unsigned long)(state.imu.fault_flags & 0xFFFFu));
-        snprintf(current[3], sizeof(current[3]), "YAW:%+7.1f",
-                 (double)state.imu.yaw_deg);
+        if (state.active_mode == APP_MODE_E25) {
+            const unsigned elapsed_s =
+                (unsigned)((state.e25.elapsed_ms / 1000u) % 10000u);
+            snprintf(current[3], sizeof(current[3]), "L%u/%u V%u %04u",
+                     (unsigned)(state.e25.completed_laps % 10u),
+                     (unsigned)(state.e25.target_laps % 10u),
+                     (unsigned)(state.e25.vertex_in_lap % 10u),
+                     elapsed_s);
+        } else {
+            snprintf(current[3], sizeof(current[3]), "YAW:%+7.1f",
+                     (double)state.imu.yaw_deg);
+        }
 
         for (uint8_t line = 0u; line < 4u; ++line) {
             PadLine(current[line]);

@@ -32,3 +32,14 @@ target_include_directories(app_state_tests PRIVATE
 target_compile_options(app_state_tests PRIVATE -Wall -Wextra -Werror)
 
 add_test(NAME app_state_tests COMMAND app_state_tests)
+
+add_executable(e25_mission_tests
+    test_e25_mission.c
+    ../Control/e25_mission.c
+    ../Control/e25_corner_detector.c
+    ../Control/wrap_math.c
+)
+target_include_directories(e25_mission_tests PRIVATE ../Control)
+target_compile_options(e25_mission_tests PRIVATE -Wall -Wextra -Werror)
+
+add_test(NAME e25_mission_tests COMMAND e25_mission_tests)

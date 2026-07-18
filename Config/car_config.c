@@ -102,3 +102,26 @@ const bmi088_imu_config_t CAR_BMI088_CONFIG = {
     .gyro_sign = {1, 1, 1},
     .gyro_scale = {1.0f, 1.0f, 0.9882550f},
 };
+
+const e25_mission_config_t CAR_E25_MISSION_CONFIG = {
+    .cruise_speed_mps = 0.12f,
+    .expected_side_length_m = 1.0f,
+    .max_runtime_ms = 120000u,
+    .line_loss_fault_ms = 100u,
+    .stopped_confirm_ms = 200u,
+    .stop_timeout_ms = 2000u,
+    .vertices_per_lap = 4u,
+    .max_laps = 5u,
+    .require_imu = 1u,
+    .require_supervisor_link = 0u,
+};
+
+const e25_corner_detector_config_t CAR_E25_CORNER_CONFIG = {
+    .min_active_sensors = 4u,
+    .confirm_ms = 30u,
+    .release_ms = 50u,
+    .initial_guard_ms = 300u,
+    .min_event_interval_ms = 500u,
+    .initial_guard_distance_m = 0.10f,
+    .min_event_distance_m = 0.15f,
+};

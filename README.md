@@ -85,6 +85,10 @@ mode,line                    Start line-follow mode
 yaw,<degrees>                Hold a yaw target when IMU is ready
 imu / bmi088 / encoder / line Sensor diagnostics and raw BMI088 sample
 buttons                      Current key mask and last short/long event
+e25                          E25 state, laps, vertex, phase and fault
+e25,laps,<1..5>              Select the target lap count
+e25,arm / e25,start[,N]      Enter READY / start an explicit E25 mission
+e25,reset                    Explicitly reset the E25 mission to READY
 taskstat / uartstat / config Runtime diagnostics
 ```
 
@@ -97,6 +101,7 @@ wireless probe. Close the serial task before starting a debug or flash task.
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [E25 mission design](docs/E25_SOFTWARE_DESIGN.md)
 - [GPIO map](docs/GPIO_MAP.md)
 - [Wireless CMSIS-DAP](docs/WIRELESS_DAPLINK.md)
 - [Bring-up checklist](docs/BRINGUP_CHECKLIST.md)

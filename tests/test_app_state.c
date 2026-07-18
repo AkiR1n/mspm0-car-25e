@@ -29,8 +29,26 @@ static void TestEstopClearDiscardsQueuedMode(void) {
     assert(state.estop_latched == 0u);
 }
 
+static void TestEstopRejectsQueuedE25Start(void) {
+    app_request_t before;
+    app_request_t after;
+
+    AppState_Init();
+    AppState_GetRequest(&before);
+    AppState_SetEstop(1u);
+    AppState_RequestE25Start();
+    AppState_GetRequest(&after);
+    assert(after.e25_start_sequence == before.e25_start_sequence);
+
+    AppState_SetEstop(0u);
+    AppState_RequestE25Start();
+    AppState_GetRequest(&after);
+    assert(after.e25_start_sequence == before.e25_start_sequence + 1u);
+}
+
 int main(void) {
     TestEstopClearDiscardsQueuedMode();
+    TestEstopRejectsQueuedE25Start();
     puts("app state tests passed");
     return 0;
 }
