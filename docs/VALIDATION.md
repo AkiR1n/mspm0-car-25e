@@ -273,3 +273,14 @@ OUT3 and the ordinary line controller began a positive-yaw correction before
 the six-second bound issued its explicit stop. Final targets, measured speeds
 and duties were zero. Operator visual confirmation of the third exit remains
 pending before fixing these parameters and advancing to a complete lap.
+
+The complete-lap software path was then reviewed without moving the vehicle.
+An integrated host regression now drives the actual corner detector,
+navigation state machine and mission counter through four separate
+`0x07 -> ADVANCE -> SETTLE -> TURN_LEFT -> REACQUIRE -> TRACK` sequences. It
+proves that the detector must release on OUT4 before rearming, a held marker is
+not counted twice, every vertex is counted only after successful
+reacquisition, and the fourth completion emits one stop request before the
+mission reaches `FINISHED` after the configured stopped-confirm interval. All
+four host test executables pass. This is software evidence only; a bounded
+physical full-lap test is still required.

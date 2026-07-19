@@ -506,6 +506,161 @@ static void TestCornerNavigationRejectsEarlyCenteredLine(void)
     assert(navigation.output.corner_completed_event != 0u);
 }
 
+static void TestFourCornerPipelineRearmsAndFinishes(void)
+{
+    const e25_mission_config_t mission_config = MakeConfig();
+    const e25_corner_detector_config_t detector_config = {
+        .required_active_mask = 0x07u,
+        .max_active_sensors = 4u,
+        .confirm_ms = 20u,
+        .release_ms = 50u,
+        .initial_guard_ms = 300u,
+        .min_event_interval_ms = 500u,
+        .initial_guard_distance_m = 0.10f,
+        .min_event_distance_m = 0.15f,
+    };
+    const e25_corner_nav_config_t navigation_config = MakeCornerNavConfig();
+    e25_mission_t mission;
+    e25_corner_detector_t detector;
+    e25_corner_nav_t navigation;
+    uint32_t now_ms = 0u;
+    float distance_m = 0.0f;
+    float yaw_unwrapped_deg = 0.0f;
+
+    StartMission(&mission, &mission_config, 1u, now_ms);
+    E25CornerDetector_Init(&detector,
+                           &detector_config,
+                           now_ms,
+                           distance_m);
+    E25CornerNav_Init(&navigation, &navigation_config);
+
+    for (uint32_t corner = 0u; corner < 4u; ++corner) {
+        e25_corner_nav_input_t navigation_input;
+        e25_mission_input_t mission_input;
+        uint8_t corner_trigger;
+
+        now_ms += 600u;
+        distance_m = 0.50f + (float)corner;
+        assert(E25CornerDetector_Update(&detector,
+                                        now_ms,
+                                        distance_m,
+                                        1u,
+                                        0x07u) == 0u);
+        now_ms += detector_config.confirm_ms;
+        corner_trigger = E25CornerDetector_Update(&detector,
+                                                   now_ms,
+                                                   distance_m,
+                                                   1u,
+                                                   0x07u);
+        assert(corner_trigger != 0u);
+
+        navigation_input = MakeCornerNavInput(now_ms,
+                                              distance_m,
+                                              yaw_unwrapped_deg,
+                                              yaw_unwrapped_deg);
+        navigation_input.line_bits = 0x07u;
+        navigation_input.corner_trigger = corner_trigger;
+        E25CornerNav_Step(&navigation, &navigation_input);
+        assert(navigation.output.state == E25_CORNER_NAV_ADVANCE);
+
+        now_ms += 100u;
+        distance_m += navigation_config.advance_distance_m + 0.001f;
+        navigation_input = MakeCornerNavInput(now_ms,
+                                              distance_m,
+                                              yaw_unwrapped_deg,
+                                              yaw_unwrapped_deg);
+        navigation_input.line_detected = 0u;
+        navigation_input.line_bits = 0u;
+        E25CornerNav_Step(&navigation, &navigation_input);
+        assert(navigation.output.state == E25_CORNER_NAV_SETTLE);
+
+        now_ms += navigation_config.settle_ms;
+        navigation_input.now_ms = now_ms;
+        E25CornerNav_Step(&navigation, &navigation_input);
+        assert(navigation.output.state == E25_CORNER_NAV_TURN_LEFT);
+
+        now_ms += 100u;
+        navigation_input = MakeCornerNavInput(
+            now_ms,
+            distance_m,
+            yaw_unwrapped_deg + navigation_config.turn_brake_angle_deg,
+            yaw_unwrapped_deg + navigation_config.turn_brake_angle_deg);
+        navigation_input.line_detected = 0u;
+        navigation_input.line_bits = 0u;
+        navigation_input.gyro_z_dps = 50.0f;
+        E25CornerNav_Step(&navigation, &navigation_input);
+        assert(navigation.output.state == E25_CORNER_NAV_REACQUIRE);
+
+        now_ms += navigation_config.reacquire_brake_ms;
+        navigation_input = MakeCornerNavInput(
+            now_ms,
+            distance_m,
+            yaw_unwrapped_deg + navigation_config.turn_angle_deg,
+            yaw_unwrapped_deg + navigation_config.turn_angle_deg);
+        navigation_input.gyro_z_dps = 0.0f;
+        E25CornerNav_Step(&navigation, &navigation_input);
+        assert(navigation.output.state == E25_CORNER_NAV_REACQUIRE);
+
+        now_ms += 10u;
+        navigation_input.now_ms = now_ms;
+        E25CornerNav_Step(&navigation, &navigation_input);
+        assert(navigation.output.corner_completed_event == 0u);
+
+        now_ms += navigation_config.reacquire_confirm_ms;
+        navigation_input.now_ms = now_ms;
+        E25CornerNav_Step(&navigation, &navigation_input);
+        assert(navigation.output.state == E25_CORNER_NAV_TRACK);
+        assert(navigation.output.corner_completed_event != 0u);
+
+        mission_input = MakeInput(now_ms, distance_m);
+        mission_input.corner_event =
+            navigation.output.corner_completed_event;
+        E25Mission_Step(&mission, &mission_input);
+        assert(mission.output.total_vertices == corner + 1u);
+        if (corner < 3u) {
+            assert(mission.output.state == E25_MISSION_RUNNING);
+
+            now_ms += 10u;
+            assert(E25CornerDetector_Update(&detector,
+                                            now_ms,
+                                            distance_m,
+                                            1u,
+                                            0x08u) == 0u);
+            navigation_input.now_ms = now_ms;
+            E25CornerNav_Step(&navigation, &navigation_input);
+            mission_input = MakeInput(now_ms, distance_m);
+            mission_input.corner_event =
+                navigation.output.corner_completed_event;
+            E25Mission_Step(&mission, &mission_input);
+            assert(mission.output.total_vertices == corner + 1u);
+
+            now_ms += detector_config.release_ms;
+            assert(E25CornerDetector_Update(&detector,
+                                            now_ms,
+                                            distance_m,
+                                            1u,
+                                            0x08u) == 0u);
+            assert(detector.armed != 0u);
+        }
+        yaw_unwrapped_deg += navigation_config.turn_angle_deg;
+    }
+
+    assert(detector.event_count == 4u);
+    assert(mission.output.state == E25_MISSION_STOPPING);
+    assert(mission.output.completed_laps == 1u);
+    assert(mission.output.vertex_in_lap == 0u);
+    assert(mission.output.stop_event != 0u);
+    assert(mission.output.drive_enabled == 0u);
+
+    e25_mission_input_t stopped = MakeInput(now_ms + 10u, distance_m);
+    stopped.vehicle_stopped = 1u;
+    E25Mission_Step(&mission, &stopped);
+    stopped.now_ms += mission_config.stopped_confirm_ms;
+    E25Mission_Step(&mission, &stopped);
+    assert(mission.output.state == E25_MISSION_FINISHED);
+    assert(mission.output.finish_event != 0u);
+}
+
 int main(void)
 {
     TestOneToFiveLapsAndSingleFinish();
@@ -518,6 +673,7 @@ int main(void)
     TestCornerNavigationFaultsStopTheManeuver();
     TestCornerNavigationReacquiresBidirectionally();
     TestCornerNavigationRejectsEarlyCenteredLine();
+    TestFourCornerPipelineRearmsAndFinishes();
     puts("E25 mission tests passed");
     return 0;
 }
