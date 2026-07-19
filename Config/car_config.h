@@ -12,7 +12,10 @@
 #include "wheel.h"
 #include "yaw_controller.h"
 
-#define CAR_WHEEL_BASE_M 0.140f
+/* Mechanical envelope only; do not use this value for differential drive. */
+#define CAR_WHEEL_OUTER_WIDTH_M 0.140f
+/* Distance between the left/right wheel center planes used by kinematics. */
+#define CAR_WHEEL_BASE_M 0.120f
 #define CAR_MAX_LINEAR_SPEED_MPS 0.35f
 #define CAR_MAX_ANGULAR_SPEED_RADPS 3.50f
 #define CAR_LINE_DEFAULT_SPEED_MPS 0.05f

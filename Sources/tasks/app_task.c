@@ -278,7 +278,8 @@ void AppTask(void *argument) {
         case APP_MODE_LINE_FOLLOW:
 #if CAR_ENABLE_LINE_SENSOR
             if (state.sensors.line_detected != 0u) {
-                float line_error = (float)state.sensors.line_position / 30.0f;
+                float line_error =
+                    state.sensors.line_position_normalized;
                 float steer = LineController_Update(ChassisSystem_GetLineController(), line_error,
                                                     state.sensors.line_bits,
                                                     state.sensors.line_detected, dt_s);
@@ -346,7 +347,12 @@ void AppTask(void *argument) {
                     .gyro_z_dps = state.imu.gyro_z_dps,
                     .line_detected = state.sensors.line_detected,
                     .line_bits = state.sensors.line_bits,
-                    .line_position = state.sensors.line_position,
+                    .line_position_normalized =
+                        state.sensors.line_position_normalized,
+                    .line_active_count =
+                        state.sensors.line_active_count,
+                    .line_pattern_contiguous =
+                        state.sensors.line_pattern_contiguous,
                     .corner_trigger = corner_trigger,
                 };
 
@@ -380,7 +386,7 @@ void AppTask(void *argument) {
                 switch (e25_navigation.output.command) {
                 case E25_CORNER_NAV_COMMAND_LINE: {
                     const float line_error =
-                        (float)state.sensors.line_position / 30.0f;
+                        state.sensors.line_position_normalized;
                     const float steer =
                         LineController_Update(
                             ChassisSystem_GetLineController(),

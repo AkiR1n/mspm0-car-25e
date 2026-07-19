@@ -4,6 +4,7 @@
 
 #include "chassis_kinematics.h"
 #include "line_controller.h"
+#include "line_observation.h"
 #include "pid.h"
 #include "yaw_controller.h"
 #include "wrap_math.h"
@@ -64,11 +65,15 @@ static void TestWrapMath(void) {
 
 static void TestChassisWheelSpeedDesaturation(void) {
     const chassis_wheel_targets_t targets =
-        ChassisKinematics_FromTwist(0.35f, 3.5f, 0.14f, 0.35f);
+        ChassisKinematics_FromTwist(0.35f, 3.5f, 0.12f, 0.35f);
+    const chassis_wheel_targets_t in_place =
+        ChassisKinematics_FromTwist(0.0f, 0.75f, 0.12f, 0.0f);
 
-    assert(Near(targets.left_mps, 0.0617647f, 1e-5f));
+    assert(Near(targets.left_mps, 0.0875f, 1e-6f));
     assert(Near(targets.right_mps, 0.35f, 1e-6f));
     assert(targets.scale < 1.0f);
+    assert(Near(in_place.left_mps, -0.045f, 1e-6f));
+    assert(Near(in_place.right_mps, 0.045f, 1e-6f));
 }
 
 static void TestChassisDirectionalTrim(void) {
@@ -98,6 +103,80 @@ static void TestChassisDirectionalTrim(void) {
     assert(Near(targets.right_mps, 0.05f, 1e-6f));
 }
 
+static void TestSevenPointLineObservation(void) {
+    line_observation_t observation =
+        LineObservation_FromBits(0x04u, -1);
+    uint16_t raw_bits;
+
+    assert(observation.active_count == 1u);
+    assert(observation.span_pitches == 0u);
+    assert(observation.contiguous != 0u);
+    assert(Near(observation.position_normalized, 1.0f / 3.0f, 1e-6f));
+
+    observation = LineObservation_FromBits(0x0Cu, -1);
+    assert(observation.active_count == 2u);
+    assert(observation.span_pitches == 1u);
+    assert(observation.contiguous != 0u);
+    assert(Near(observation.position_normalized, 1.0f / 6.0f, 1e-6f));
+
+    observation = LineObservation_FromBits(0x08u, -1);
+    assert(Near(observation.position_normalized, 0.0f, 1e-6f));
+
+    observation = LineObservation_FromBits(0x15u, -1);
+    assert(observation.active_count == 3u);
+    assert(observation.span_pitches == 4u);
+    assert(observation.contiguous == 0u);
+
+    observation = LineObservation_FromBits(0u, -1);
+    assert(observation.active_count == 0u);
+    assert(observation.contiguous == 0u);
+
+    for (raw_bits = 0u; raw_bits <= 0xFFu; ++raw_bits) {
+        const uint8_t bits = (uint8_t)raw_bits & 0x7Fu;
+        const line_observation_t positive =
+            LineObservation_FromBits((uint8_t)raw_bits, 1);
+        const line_observation_t negative =
+            LineObservation_FromBits((uint8_t)raw_bits, -1);
+        uint8_t expected_count = 0u;
+        uint8_t first_active = 7u;
+        uint8_t last_active = 0u;
+        uint8_t seen_gap = 0u;
+        uint8_t expected_contiguous = 1u;
+        uint8_t index;
+
+        for (index = 0u; index < 7u; ++index) {
+            if ((bits & (uint8_t)(1u << index)) != 0u) {
+                if (seen_gap != 0u) {
+                    expected_contiguous = 0u;
+                }
+                if (first_active == 7u) {
+                    first_active = index;
+                }
+                last_active = index;
+                ++expected_count;
+            } else if (first_active != 7u) {
+                seen_gap = 1u;
+            }
+        }
+
+        assert(positive.active_count == expected_count);
+        assert(negative.active_count == expected_count);
+        assert(Near(positive.position_normalized,
+                    -negative.position_normalized,
+                    1e-6f));
+        assert(positive.position_normalized >= -1.0f);
+        assert(positive.position_normalized <= 1.0f);
+        if (expected_count == 0u) {
+            assert(positive.contiguous == 0u);
+            assert(positive.span_pitches == 0u);
+        } else {
+            assert(positive.contiguous == expected_contiguous);
+            assert(positive.span_pitches ==
+                   (uint8_t)(last_active - first_active));
+        }
+    }
+}
+
 static void TestLineController(void) {
     line_controller_t controller;
     pid_config_t config = MakePid(1.0f, 5.0f);
@@ -123,6 +202,7 @@ int main(void) {
     TestWrapMath();
     TestChassisWheelSpeedDesaturation();
     TestChassisDirectionalTrim();
+    TestSevenPointLineObservation();
     TestLineController();
     TestYawWrap();
     puts("control tests passed");

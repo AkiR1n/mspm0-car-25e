@@ -58,6 +58,10 @@ typedef struct {
     uint8_t line_bits;
     uint8_t line_detected;
     int16_t line_position;
+    float line_position_normalized;
+    uint8_t line_active_count;
+    uint8_t line_span_pitches;
+    uint8_t line_pattern_contiguous;
     uint8_t button_mask;
 } car_sensor_snapshot_t;
 

@@ -7,6 +7,7 @@ add_executable(control_tests
     test_control.c
     ../Control/wrap_math.c
     ../Control/chassis_kinematics.c
+    ../Control/line_observation.c
     ../Control/pid.c
     ../Control/line_controller.c
     ../Control/yaw_controller.c
@@ -38,6 +39,7 @@ add_executable(e25_mission_tests
     ../Control/e25_mission.c
     ../Control/e25_corner_detector.c
     ../Control/e25_corner_nav.c
+    ../Control/line_observation.c
     ../Control/wrap_math.c
 )
 target_include_directories(e25_mission_tests PRIVATE ../Control)

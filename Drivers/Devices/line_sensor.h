@@ -15,7 +15,10 @@ typedef struct {
     uint8_t bits;
     uint8_t detected;
     uint8_t active_count;
+    uint8_t span_pitches;
+    uint8_t contiguous;
     int16_t position;
+    float position_normalized;
 } line_sensor_t;
 
 void LineSensor_Init(line_sensor_t *sensor, const line_sensor_config_t *config);

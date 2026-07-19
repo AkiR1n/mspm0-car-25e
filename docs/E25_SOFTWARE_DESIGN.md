@@ -70,15 +70,32 @@ TRACK
 - `SETTLE` disables the chassis command briefly before the in-place turn.
 - `TURN_LEFT` targets trigger yaw +90 degrees. The application clamps the
   positive angular command to a configured minimum and maximum, while the
-  unwrapped IMU yaw provides timeout and wrong-direction checks. Motor command
-  is removed at the configured braking angle before the target to account for
-  measured rotational inertia.
-- `REACQUIRE` first waits for gyro Z to settle, then accepts only stable OUT4
-  detection inside the yaw tolerance. OUT1-OUT3 commands a slow left correction
-  and OUT5-OUT7 commands a slow right correction. The turn faults if it exceeds
-  either yaw search bound or timeout.
+  unwrapped IMU yaw provides timeout and wrong-direction checks. Seeing OUT3
+  after the configured minimum preview angle transfers directly into fine
+  alignment; reaching the fallback braking angle makes the same transfer if
+  OUT3 was missed. The angular command is retained across this state handoff,
+  avoiding the former stop-and-restart discontinuity.
+- `REACQUIRE` continuously reduces the angular command with a bounded
+  angle/gyro/line controller. Target-yaw error supplies the position term,
+  gyro Z supplies damping, and the seven-point line centroid supplies a small
+  outgoing-line correction. A slew limiter makes the coarse-to-fine transition
+  continuous, and a small bounded reverse command can actively remove residual
+  angular velocity. Completion requires a contiguous, centered OUT4 pattern,
+  yaw inside the final tolerance and low gyro Z for the full confirmation time.
+  The turn faults if it exceeds either yaw search bound or timeout.
 - A vertex is counted only after line reacquisition succeeds. The raw marker
   trigger never increments the lap count.
+
+## Seven-Point Line Observation
+
+The digital array is treated as seven equally spaced samples at positions
+`-3..+3` sensor pitches. Each refresh reports the centroid of every active
+sample, normalized so the outer sensors are `-1/+1`, plus active count, span and
+whether the pattern is contiguous. Two- and three-sensor overlaps therefore
+retain their sub-pitch centroid instead of being reduced immediately to one
+integer sensor index. This is a spatially interpolated digital observation, not
+an analog measurement; the physical pitch can replace the normalized coordinate
+table later without changing the navigation interface.
 
 ## Progress Phase
 
@@ -109,9 +126,13 @@ Physical-button mapping is provisional until vehicle validation:
 ## Calibration Boundary
 
 The current software defaults use `0x07`, 20 ms confirmation, 0.070 m advance,
-0.08 m/s advance speed, 90 degrees target angle, braking from 75 degrees,
-0.75-1.80 rad/s coarse turn limits and exact OUT4 reacquisition after gyro Z is
-below 8 degrees/s. The 0.070 m value follows the measured
-sensor-to-axle geometry. These values have not been accepted dynamically on the
-physical E25 route. Host tests validate transitions and safety boundaries, not
-the physical calibration.
+0.08 m/s advance speed and a 90-degree target. The coarse turn is bounded to
+0.75-1.80 rad/s. OUT3 starts continuous deceleration after 65 degrees, with
+75 degrees retained as a sensor-independent fallback. Fine alignment is bounded
+to `-0.25..+0.75 rad/s` with a `4 rad/s^2` command slew limit. Completion needs
+centered OUT4 within `+/-1 degree`, gyro Z below `3 degrees/s`, and 120 ms
+stability. The differential-drive track is the approximately 0.120 m wheel
+center-to-center distance; the 0.140 m wheel outer-to-outer width is only a
+mechanical envelope. The 0.070 m value follows the measured sensor-to-axle
+geometry. Host tests validate transitions and safety boundaries; this revised
+control handoff still requires a fourth bounded physical single-corner test.

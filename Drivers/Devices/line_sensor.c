@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "line_observation.h"
 #include "ti_msp_dl_config.h"
 
 #define LINE_SENSOR_COUNT 7u
@@ -20,10 +21,6 @@ static const line_pin_t k_pins[LINE_SENSOR_COUNT] = {
     {GPIO_TRM_PIN_OUT5_PORT, GPIO_TRM_PIN_OUT5_PIN, GPIO_TRM_PIN_OUT5_IOMUX},
     {GPIO_TRM_PIN_OUT6_PORT, GPIO_TRM_PIN_OUT6_PIN, GPIO_TRM_PIN_OUT6_IOMUX},
     {GPIO_TRM_PIN_OUT7_PORT, GPIO_TRM_PIN_OUT7_PIN, GPIO_TRM_PIN_OUT7_IOMUX},
-};
-
-static const int16_t k_weights[LINE_SENSOR_COUNT] = {
-    -30, -20, -10, 0, 10, 20, 30,
 };
 
 void LineSensor_Init(line_sensor_t *sensor, const line_sensor_config_t *config) {
@@ -46,7 +43,7 @@ void LineSensor_Init(line_sensor_t *sensor, const line_sensor_config_t *config) 
 }
 
 void LineSensor_Refresh(line_sensor_t *sensor) {
-    int32_t weighted_sum = 0;
+    line_observation_t observation;
     uint32_t index;
 
     if (sensor == NULL) {
@@ -65,12 +62,15 @@ void LineSensor_Refresh(line_sensor_t *sensor) {
         sensor->raw_bits |= (uint8_t)(raw << index);
         if (active != 0u) {
             sensor->bits |= (uint8_t)(1u << index);
-            weighted_sum += (int32_t)k_weights[index] * sensor->config.position_sign;
-            ++sensor->active_count;
         }
     }
 
-    sensor->detected = (sensor->active_count != 0u) ? 1u : 0u;
-    sensor->position =
-        (sensor->active_count != 0u) ? (int16_t)(weighted_sum / sensor->active_count) : 0;
+    observation = LineObservation_FromBits(sensor->bits,
+                                           sensor->config.position_sign);
+    sensor->active_count = observation.active_count;
+    sensor->span_pitches = observation.span_pitches;
+    sensor->contiguous = observation.contiguous;
+    sensor->position_normalized = observation.position_normalized;
+    sensor->detected = (observation.active_count != 0u) ? 1u : 0u;
+    sensor->position = (int16_t)(observation.position_normalized * 30.0f);
 }

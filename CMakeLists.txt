@@ -67,6 +67,7 @@ set(CONTROL_SOURCES
     Control/e25_mission.c
     Control/e25_corner_detector.c
     Control/e25_corner_nav.c
+    Control/line_observation.c
     Control/pid.c
     Control/wheel.c
     Control/chassis.c

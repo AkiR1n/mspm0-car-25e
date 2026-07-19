@@ -91,6 +91,11 @@ void ChassisSystem_RefreshSensors(car_sensor_snapshot_t *snapshot) {
     snapshot->line_bits = s_line_sensor.bits;
     snapshot->line_detected = s_line_sensor.detected;
     snapshot->line_position = s_line_sensor.position;
+    snapshot->line_position_normalized =
+        s_line_sensor.position_normalized;
+    snapshot->line_active_count = s_line_sensor.active_count;
+    snapshot->line_span_pitches = s_line_sensor.span_pitches;
+    snapshot->line_pattern_contiguous = s_line_sensor.contiguous;
 #endif
 #if CAR_ENABLE_BUTTONS
     snapshot->button_mask = Buttons_GetPressedMask();

@@ -286,3 +286,30 @@ reacquisition, and the fourth completion emits one stop request before the
 mission reaches `FINISHED` after the configured stopped-confirm interval. All
 four host test executables pass. This is software evidence only; a bounded
 physical full-lap test is still required.
+
+The third-run right bias was then addressed at the control handoff rather than
+by changing the accepted 70 mm geometry. A measurement correction established
+that 140 mm is the two-wheel outer-to-outer envelope, while the differential
+drive wheel center-to-center distance is approximately 120 mm. Kinematics now
+uses 0.120 m; the former 0.140 m value overestimated the requested wheel-speed
+difference for a given angular velocity by about 16.7 percent.
+
+The revised corner controller uses OUT3 as a preview after 65 degrees and moves
+directly from the coarse turn into slew-limited fine alignment, eliminating the
+old coast-and-fixed-speed restart. The fine command fuses 90-degree yaw error,
+gyro-Z damping and a normalized centroid of all seven line samples. It permits
+only a bounded `-0.25 rad/s` reverse damping command, and accepts the outgoing
+line only when the pattern is contiguous and centered, yaw is within one degree,
+gyro Z is below 3 degrees/s, and all conditions remain true for 120 ms. The
+seven-point observation also reports active count and span so a wide or broken
+pattern cannot masquerade as a centered line.
+
+A regression replays the decisive samples from
+`e25-control-center/logs/e25-corner-070-r3.jsonl`: OUT3 now starts deceleration,
+the simulated command has fallen below 0.10 rad/s at the first OUT4 sample
+instead of remaining at 0.75 rad/s, and the following high-rate sample requests
+bounded reverse damping. The ordinary host suite and the Address/Undefined
+Behavior Sanitizer suite both pass 4/4. Debug firmware builds at 94,944 bytes
+Flash and 21,760 bytes SRAM. These are software/static results only; this
+revision is not accepted dynamically until a fourth bounded single-corner run
+confirms the exit heading.
