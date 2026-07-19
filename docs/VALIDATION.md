@@ -232,4 +232,10 @@ The follow-up software starts braking at 75 degrees, waits at least 120 ms and
 until gyro Z is below 8 degrees/s, requires stable OUT4 for 100 ms within
 90 +/-10 degrees, and corrects in either direction according to line position.
 Reacquisition remains bounded to 65-110 degrees and 2.5 seconds. This revision
-is host-tested but not yet programmed or physically retested.
+passed the host and sanitizer suites, was committed as `e97f8a8`, and was then
+programmed through the wireless CMSIS-DAP. The first download attempt found the
+probe's CMSIS-DAP command stream out of sync; a USB-device reset restored normal
+SWD discovery, after which download, verification and target reset completed.
+Post-flash telemetry again reported `IDLE`, zero outputs, IMU healthy, encoder
+counts `0,0`, centered OUT4 and navigation `TRACK/NONE`. The revised maneuver
+has not yet received a second dynamic authorization or physical retest.
