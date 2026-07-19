@@ -313,3 +313,14 @@ Behavior Sanitizer suite both pass 4/4. Debug firmware builds at 94,944 bytes
 Flash and 21,760 bytes SRAM. These are software/static results only; this
 revision is not accepted dynamically until a fourth bounded single-corner run
 confirms the exit heading.
+
+Commit `63e50ac` was programmed through the wireless CMSIS-DAP with pre-write
+verification, post-write verification and a normal target reset. The control
+center then reconnected on `/dev/ttyCMSIS-DAP` and resumed its Tailscale-visible
+listener. Three consecutive read-only samples reported `IDLE`, ESTOP clear,
+command disabled, zero wheel targets, zero measured wheel speeds, encoder counts
+`0,0`, centered OUT4, IMU fault flags zero and E25 navigation `TRACK/NONE`.
+Diagnostic frame errors remained zero; the one sequence gap was the expected
+transport discontinuity across flashing/reconnection. No motion command was
+sent during this static post-flash check. The fourth single-corner run remains
+the next dynamic acceptance test.
