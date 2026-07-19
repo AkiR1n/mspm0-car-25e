@@ -1,6 +1,5 @@
 #include "console_task.h"
 
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -222,36 +221,24 @@ static void PrintE25(void)
         (double)state.e25_navigation.turn_progress_deg);
 }
 
-static uint8_t TuningChangeAllowed(const app_state_snapshot_t *state)
-{
-    return ((state != NULL) &&
-            (state->active_mode == APP_MODE_IDLE) &&
-            (state->command.enabled == 0u) &&
-            (fabsf(state->sensors.left_speed_mps) < 0.01f) &&
-            (fabsf(state->sensors.right_speed_mps) < 0.01f))
-               ? 1u
-               : 0u;
-}
-
 static void PrintTuning(void)
 {
-    app_state_snapshot_t state;
-    app_request_t request;
+    car_tuning_t active;
+    car_tuning_t requested;
 
-    AppState_GetSnapshot(&state);
-    AppState_GetRequest(&request);
+    AppState_GetTuning(&active, &requested);
     UartConsole_Printf(
         "tune revision=%lu requested=%lu line_kp=%.6f line_ki=%.6f "
         "line_kd=%.6f line_max_w=%.6f right_fwd_scale=%.6f "
         "e25_cruise=%.6f volatile=1\r\n",
-        (unsigned long)state.tuning.revision,
-        (unsigned long)request.tuning.revision,
-        (double)state.tuning.line_kp,
-        (double)state.tuning.line_ki,
-        (double)state.tuning.line_kd,
-        (double)state.tuning.line_max_w_radps,
-        (double)state.tuning.right_forward_scale,
-        (double)state.tuning.e25_cruise_speed_mps);
+        (unsigned long)active.revision,
+        (unsigned long)requested.revision,
+        (double)active.line_kp,
+        (double)active.line_ki,
+        (double)active.line_kd,
+        (double)active.line_max_w_radps,
+        (double)active.right_forward_scale,
+        (double)active.e25_cruise_speed_mps);
 }
 
 static void HandleTuningSet(const char *text)
@@ -259,8 +246,7 @@ static void HandleTuningSet(const char *text)
     char copy[64];
     char *comma;
     car_tuning_field_t field;
-    app_state_snapshot_t state;
-    app_request_t request;
+    car_tuning_t tuning;
     float value;
     float minimum;
     float maximum;
@@ -283,13 +269,12 @@ static void HandleTuningSet(const char *text)
             "right_fwd_scale|e25_cruise\r\n");
         return;
     }
-    AppState_GetSnapshot(&state);
-    if (TuningChangeAllowed(&state) == 0u) {
+    if (AppState_IsTuningAllowed() == 0u) {
         UartConsole_Printf("error tune requires IDLE and stopped wheels\r\n");
         return;
     }
-    AppState_GetRequest(&request);
-    if (CarTuning_SetValue(&request.tuning, field, value) == 0u) {
+    AppState_GetTuning(NULL, &tuning);
+    if (CarTuning_SetValue(&tuning, field, value) == 0u) {
         (void)CarTuning_GetBounds(field, &minimum, &maximum);
         UartConsole_Printf("error tune %s range=%.6f..%.6f\r\n",
                            CarTuning_FieldName(field),
@@ -297,7 +282,7 @@ static void HandleTuningSet(const char *text)
                            (double)maximum);
         return;
     }
-    revision = AppState_RequestTuning(&request.tuning);
+    revision = AppState_RequestTuning(&tuning);
     UartConsole_Printf("ok tune queued revision=%lu %s=%.6f\r\n",
                        (unsigned long)revision,
                        CarTuning_FieldName(field),
@@ -306,12 +291,10 @@ static void HandleTuningSet(const char *text)
 
 static void HandleTuningDefaults(void)
 {
-    app_state_snapshot_t state;
     car_tuning_t tuning;
     uint32_t revision;
 
-    AppState_GetSnapshot(&state);
-    if (TuningChangeAllowed(&state) == 0u) {
+    if (AppState_IsTuningAllowed() == 0u) {
         UartConsole_Printf("error tune requires IDLE and stopped wheels\r\n");
         return;
     }

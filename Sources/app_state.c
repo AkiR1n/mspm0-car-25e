@@ -132,6 +132,33 @@ void AppState_GetRequest(app_request_t *request) {
     Unlock();
 }
 
+uint8_t AppState_IsTuningAllowed(void) {
+    uint8_t allowed;
+
+    Lock();
+    allowed = ((s_state.active_mode == APP_MODE_IDLE) &&
+               (s_state.command.enabled == 0u) &&
+               (s_state.sensors.left_speed_mps > -0.01f) &&
+               (s_state.sensors.left_speed_mps < 0.01f) &&
+               (s_state.sensors.right_speed_mps > -0.01f) &&
+               (s_state.sensors.right_speed_mps < 0.01f))
+                  ? 1u
+                  : 0u;
+    Unlock();
+    return allowed;
+}
+
+void AppState_GetTuning(car_tuning_t *active, car_tuning_t *requested) {
+    Lock();
+    if (active != NULL) {
+        *active = s_state.tuning;
+    }
+    if (requested != NULL) {
+        *requested = s_state.request.tuning;
+    }
+    Unlock();
+}
+
 void AppState_PublishCommand(const chassis_command_t *command) {
     if (command == NULL) {
         return;

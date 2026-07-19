@@ -450,3 +450,28 @@ Address/Undefined Behavior Sanitizer suites pass 4/4, Debug firmware builds at
 97,656 bytes Flash and 21,816 bytes SRAM, and the control center passes 40
 tests. These are software/static results only until the new image is flashed,
 read back at zero output and used in a bounded straight-line tuning run.
+
+Commit `e505a76` was then flashed and verified. After reset, the extended
+telemetry streamed correctly with revision 1, compiled defaults, `IDLE`, and
+zero wheel targets, speeds and duties. The first real `line_kp=0.40` command
+returned the text acknowledgement `ok tune queued revision=2`, but no newer
+telemetry arrived and reconnecting the CDC port did not recover it. The active
+diagnostic snapshot therefore remained at revision 1 and the candidate value
+was not accepted as applied.
+
+An SWD debugger halted the still-running core and identified the current task
+as `console`; the backtrace passed through `vApplicationStackOverflowHook`.
+Disassembly showed that `HandleTuningSet` retained a 572-byte frame containing
+the complete application snapshot while entering newlib floating-point
+formatting. This exceeded the original 512-word console stack. The overflow
+hook then tried to print through the UART mutex already owned by the same task,
+which explains the permanent telemetry stall.
+
+The correction adds narrow locked accessors for only active/requested tuning
+and the tuning safety predicate, reducing the set handler and query frames to
+124 bytes. The console stack is raised to 768 words, and the overflow hook now
+records the offending task pointer, stops the chassis and disables interrupts
+without calling queue- or mutex-backed diagnostics. Host and sanitizer suites
+again pass 4/4; Debug firmware builds at 97,680 bytes Flash and 21,816 bytes
+link-time SRAM. The corrected image still requires a flash and repeated real
+set/query/defaults acknowledgement test before any motion.

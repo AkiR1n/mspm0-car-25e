@@ -98,6 +98,8 @@ uint32_t AppState_RequestTuning(const car_tuning_t *tuning);
 void AppState_SetEstop(uint8_t latched);
 void AppState_SetActiveMode(app_mode_t mode);
 void AppState_GetRequest(app_request_t *request);
+uint8_t AppState_IsTuningAllowed(void);
+void AppState_GetTuning(car_tuning_t *active, car_tuning_t *requested);
 void AppState_PublishCommand(const chassis_command_t *command);
 void AppState_GetCommand(chassis_command_t *command);
 void AppState_PublishSensors(const car_sensor_snapshot_t *sensors);

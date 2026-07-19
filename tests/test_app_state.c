@@ -84,6 +84,15 @@ static void TestTuningRequestAndPublish(void) {
     assert(AppState_RequestTuning(&tuning) == 0u);
     AppState_GetRequest(&request);
     assert(request.tuning.revision == 2u);
+
+    AppState_SetActiveMode(APP_MODE_IDLE);
+    assert(AppState_IsTuningAllowed() == 1u);
+    state.sensors.left_speed_mps = 0.01f;
+    AppState_PublishSensors(&state.sensors);
+    assert(AppState_IsTuningAllowed() == 0u);
+    AppState_GetTuning(&tuning, &request.tuning);
+    assert(tuning.revision == 2u);
+    assert(request.tuning.revision == 2u);
 }
 
 int main(void) {

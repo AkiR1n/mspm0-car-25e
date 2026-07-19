@@ -28,6 +28,8 @@ static void HaltWithFault(const char *reason) {
     }
 }
 
+static volatile const char *s_stack_overflow_task_name;
+
 static void CreateTaskOrHalt(TaskFunction_t function, const char *name,
                              configSTACK_DEPTH_TYPE stack_words, UBaseType_t priority) {
     if (xTaskCreate(function, name, stack_words, NULL, priority, NULL) != pdPASS) {
@@ -37,7 +39,11 @@ static void CreateTaskOrHalt(TaskFunction_t function, const char *name,
 
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name) {
     (void)task;
-    HaltWithFault((name != NULL) ? name : "stack overflow");
+    s_stack_overflow_task_name = name;
+    ChassisSystem_Stop(NULL);
+    taskDISABLE_INTERRUPTS();
+    for (;;) {
+    }
 }
 
 int main(void) {
