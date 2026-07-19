@@ -394,3 +394,10 @@ gyro Z still about 10 degrees/s, eventual stable completion, and correction
 resume after a simulated drift outside the angle window. Host and sanitizer
 suites pass 4/4; Debug firmware builds at 95,264 bytes Flash and 21,760 bytes
 SRAM. Dynamic acceptance remains pending.
+
+Commit `ec1958e` was programmed and verified through the wireless CMSIS-DAP and
+the target was normally reset. After reconnect, status plus three watch samples
+reported `IDLE`, ESTOP clear, command disabled, zero wheel targets and measured
+speeds, encoder counts `0,0`, IMU fault flags zero, navigation `TRACK/NONE`, and
+zero diagnostic errors or sequence gaps. The `0x10` line pattern records the
+vehicle's stopped fifth-run pose. No post-flash motion command was issued.
