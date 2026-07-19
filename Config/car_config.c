@@ -117,11 +117,31 @@ const e25_mission_config_t CAR_E25_MISSION_CONFIG = {
 };
 
 const e25_corner_detector_config_t CAR_E25_CORNER_CONFIG = {
-    .min_active_sensors = 4u,
-    .confirm_ms = 30u,
+    .required_active_mask = 0x07u,
+    .max_active_sensors = 4u,
+    .confirm_ms = 20u,
     .release_ms = 50u,
     .initial_guard_ms = 300u,
     .min_event_interval_ms = 500u,
     .initial_guard_distance_m = 0.10f,
     .min_event_distance_m = 0.15f,
+};
+
+const e25_corner_nav_config_t CAR_E25_CORNER_NAV_CONFIG = {
+    .advance_distance_m = 0.070f,
+    .advance_speed_mps = 0.08f,
+    .advance_max_angular_speed_radps = 0.40f,
+    .advance_timeout_ms = 2000u,
+    .settle_ms = 120u,
+    .turn_angle_deg = 90.0f,
+    .turn_tolerance_deg = 5.0f,
+    .turn_min_angular_speed_radps = 0.75f,
+    .turn_max_angular_speed_radps = 1.80f,
+    .turn_timeout_ms = 3000u,
+    .wrong_direction_fault_deg = 10.0f,
+    .reacquire_line_mask = 0x1Cu,
+    .reacquire_confirm_ms = 40u,
+    .reacquire_angular_speed_radps = 0.80f,
+    .reacquire_max_angle_deg = 110.0f,
+    .reacquire_timeout_ms = 1000u,
 };

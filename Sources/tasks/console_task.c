@@ -204,7 +204,8 @@ static void PrintE25(void)
     AppState_GetSnapshot(&state);
     UartConsole_Printf(
         "e25 state=%s fault=%s target=%u laps=%u vertex=%u total=%lu "
-        "phase=%.4f elapsed=%lu drive=%u speed=%.3f\r\n",
+        "phase=%.4f elapsed=%lu drive=%u speed=%.3f "
+        "nav=%s nav_fault=%s turn=%.2f\r\n",
         E25Mission_StateName(state.e25.state),
         E25Mission_FaultName(state.e25.fault),
         (unsigned)state.e25.target_laps,
@@ -214,7 +215,10 @@ static void PrintE25(void)
         (double)state.e25.phase,
         (unsigned long)state.e25.elapsed_ms,
         (unsigned)state.e25.drive_enabled,
-        (double)state.e25.requested_speed_mps);
+        (double)state.e25.requested_speed_mps,
+        E25CornerNav_StateName(state.e25_navigation.state),
+        E25CornerNav_FaultName(state.e25_navigation.fault),
+        (double)state.e25_navigation.turn_progress_deg);
 }
 
 static void PrintStatus(void)

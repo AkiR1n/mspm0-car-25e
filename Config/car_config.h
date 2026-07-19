@@ -4,6 +4,7 @@
 #include "bmi088_imu.h"
 #include "encoder_drv.h"
 #include "e25_corner_detector.h"
+#include "e25_corner_nav.h"
 #include "e25_mission.h"
 #include "line_controller.h"
 #include "line_sensor.h"
@@ -37,5 +38,6 @@ extern const pid_config_t CAR_YAW_PID_CONFIG;
 extern const bmi088_imu_config_t CAR_BMI088_CONFIG;
 extern const e25_mission_config_t CAR_E25_MISSION_CONFIG;
 extern const e25_corner_detector_config_t CAR_E25_CORNER_CONFIG;
+extern const e25_corner_nav_config_t CAR_E25_CORNER_NAV_CONFIG;
 
 #endif /* CAR_CONFIG_H_ */

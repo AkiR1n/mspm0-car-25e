@@ -47,7 +47,8 @@ consumer. TIMA1 is the 10 ms encoder sampling clock; TIMG0 is a free-running
 - `MANUAL`: timed `twist` or wheel-speed commands.
 - `LINE`: low-speed line following; lost line means stopped command.
 - `YAW`: zero-linear-speed yaw target control; requires healthy IMU.
-- `E25`: explicitly armed 1-5 lap mission with debounced corner counting,
+- `E25`: explicitly armed 1-5 lap mission with an OUT1-OUT3-triggered,
+  IMU-referenced counter-clockwise corner maneuver, completed-turn counting,
   progress phase, finish stopping and latched mission faults.
 - `ESTOP`: latched stopped state.
 

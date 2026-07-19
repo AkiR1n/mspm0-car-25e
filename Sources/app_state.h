@@ -6,6 +6,7 @@
 #include "bmi088_yaw_pipeline.h"
 #include "chassis.h"
 #include "e25_mission.h"
+#include "e25_corner_nav.h"
 
 typedef enum {
     APP_MODE_BOOT = 0,
@@ -70,6 +71,7 @@ typedef struct {
     bmi088_yaw_output_t imu;
     chassis_debug_t control;
     e25_mission_output_t e25;
+    e25_corner_nav_output_t e25_navigation;
     uint32_t uptime_ms;
     uint32_t control_stop_count;
     uint32_t last_event;
@@ -94,6 +96,7 @@ void AppState_PublishSensors(const car_sensor_snapshot_t *sensors);
 void AppState_PublishImu(const bmi088_yaw_output_t *imu);
 void AppState_PublishControl(const chassis_debug_t *control, uint8_t stopped);
 void AppState_PublishE25(const e25_mission_output_t *output);
+void AppState_PublishE25Navigation(const e25_corner_nav_output_t *output);
 void AppState_SetLastEvent(uint32_t event);
 void AppState_GetSnapshot(app_state_snapshot_t *snapshot);
 const char *AppState_ModeName(app_mode_t mode);

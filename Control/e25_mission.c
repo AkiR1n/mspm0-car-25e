@@ -193,8 +193,14 @@ void E25Mission_Step(e25_mission_t *mission,
                        input->now_ms);
             return;
         }
+        if (input->corner_navigation_healthy == 0u) {
+            EnterFault(mission, E25_FAULT_CORNER_NAVIGATION,
+                       input->now_ms);
+            return;
+        }
 
-        if (input->line_detected == 0u) {
+        if ((input->line_loss_allowed == 0u) &&
+            (input->line_detected == 0u)) {
             mission->output.drive_enabled = 0u;
             if (mission->line_loss_active == 0u) {
                 mission->line_loss_active = 1u;
@@ -321,6 +327,8 @@ const char *E25Mission_FaultName(e25_fault_t fault)
         return "ESTOP";
     case E25_FAULT_ABORTED:
         return "ABORTED";
+    case E25_FAULT_CORNER_NAVIGATION:
+        return "CORNER_NAVIGATION";
     default:
         return "UNKNOWN";
     }

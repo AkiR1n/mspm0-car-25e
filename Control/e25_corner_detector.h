@@ -4,7 +4,8 @@
 #include <stdint.h>
 
 typedef struct {
-    uint8_t min_active_sensors;
+    uint8_t required_active_mask;
+    uint8_t max_active_sensors;
     uint32_t confirm_ms;
     uint32_t release_ms;
     uint32_t initial_guard_ms;

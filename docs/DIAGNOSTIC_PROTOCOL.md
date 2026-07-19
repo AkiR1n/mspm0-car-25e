@@ -53,6 +53,7 @@ Message type `16`, fixed 100-byte payload:
 | 0..3 | `u8` | app mode, ESTOP, command enabled, command type |
 | 4..8 | `u8` | IMU ready, line detected/bits, E25 state/fault |
 | 9..12 | `u8` | target/completed laps, vertex, button mask |
+| 13 | `u8` | E25 corner-navigation state in low nibble, fault in high nibble |
 | 14 | `i16` | line position |
 | 16..35 | `u32` | uptime, IMU faults, E25 elapsed/vertices, stop count |
 | 36,44 | `i64` | left and right logical encoder counts |

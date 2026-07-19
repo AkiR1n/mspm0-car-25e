@@ -181,3 +181,31 @@ Host tests passed 4/4, the full Debug firmware built at 91,808 bytes Flash and
 completed. After reconnect, the real vehicle remained in IDLE on white ground
 with no line detected, zero targets, zero measured wheel speeds and a healthy
 IMU. No line-follow motion was performed during this static verification.
+
+## Line Following And E25 Right-Angle Finding (2026-07-19)
+
+Subsequent bounded ground tests used `0.15 m/s` ordinary line following. Center,
+vehicle-left-offset and vehicle-right-offset starts all returned to the center
+line without a visible failure. Removing the line stopped the vehicle on the
+first application cycle.
+
+The first right-angle trial did not pass. It stopped after losing the line at
+about 2.71 s. Immediately before loss, telemetry showed `line_bits=0x07` and
+position `+20`, but the old detector required four active sensors and the
+mission had no physical turn action. The normal line PID therefore generated
+only about `+0.045 rad/s` and the vehicle travelled through the corner.
+
+Software now treats stable vehicle-left OUT1-OUT3 activation as a dedicated E25
+corner trigger. A pure, host-tested navigation state machine performs a
+configurable encoder advance, brief stop, positive-yaw 90-degree turn and
+OUT3-OUT5 line reacquisition. Normal line-loss handling is bypassed only inside
+those bounded states; advance, turn, wrong-direction, search-angle and search
+timeout failures stop and latch a mission fault. A vertex is counted only after
+reacquisition succeeds.
+
+The updated host suite and Address/UndefinedBehavior Sanitizer suite both pass
+4/4, and the Debug firmware builds at 93,864 bytes Flash and 21,744 bytes SRAM.
+This firmware has not yet been programmed or physically accepted. The grayscale
+sensor detection line to wheel-axle center distance was measured at about 70 mm,
+so the checked-in advance is now 0.070 m. Dynamic stopping and tire slip may
+still require a small correction during the single-corner test.

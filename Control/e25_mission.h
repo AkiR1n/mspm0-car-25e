@@ -22,6 +22,7 @@ typedef enum {
     E25_FAULT_STOP_TIMEOUT,
     E25_FAULT_ESTOP,
     E25_FAULT_ABORTED,
+    E25_FAULT_CORNER_NAVIGATION,
 } e25_fault_t;
 
 typedef struct {
@@ -41,8 +42,10 @@ typedef struct {
     uint32_t now_ms;
     float distance_m;
     uint8_t line_detected;
+    uint8_t line_loss_allowed;
     uint8_t imu_healthy;
     uint8_t supervisor_link_healthy;
+    uint8_t corner_navigation_healthy;
     uint8_t vehicle_stopped;
     uint8_t corner_event;
 } e25_mission_input_t;

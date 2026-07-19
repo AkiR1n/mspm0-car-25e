@@ -52,7 +52,11 @@ uint8_t E25CornerDetector_Update(e25_corner_detector_t *detector,
     }
 
     candidate = ((line_detected != 0u) &&
-                 (Popcount7(line_bits) >= detector->config.min_active_sensors))
+                 ((line_bits & detector->config.required_active_mask) ==
+                  detector->config.required_active_mask) &&
+                 ((detector->config.max_active_sensors == 0u) ||
+                  (Popcount7(line_bits) <=
+                   detector->config.max_active_sensors)))
                     ? 1u
                     : 0u;
 

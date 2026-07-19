@@ -1,0 +1,94 @@
+#ifndef CONTROL_E25_CORNER_NAV_H_
+#define CONTROL_E25_CORNER_NAV_H_
+
+#include <stdint.h>
+
+typedef enum {
+    E25_CORNER_NAV_TRACK = 0,
+    E25_CORNER_NAV_ADVANCE,
+    E25_CORNER_NAV_SETTLE,
+    E25_CORNER_NAV_TURN_LEFT,
+    E25_CORNER_NAV_REACQUIRE,
+    E25_CORNER_NAV_FAULT,
+} e25_corner_nav_state_t;
+
+typedef enum {
+    E25_CORNER_NAV_FAULT_NONE = 0,
+    E25_CORNER_NAV_FAULT_INVALID_CONFIG,
+    E25_CORNER_NAV_FAULT_ADVANCE_TIMEOUT,
+    E25_CORNER_NAV_FAULT_TURN_TIMEOUT,
+    E25_CORNER_NAV_FAULT_WRONG_DIRECTION,
+    E25_CORNER_NAV_FAULT_REACQUIRE_TIMEOUT,
+    E25_CORNER_NAV_FAULT_REACQUIRE_ANGLE,
+} e25_corner_nav_fault_t;
+
+typedef enum {
+    E25_CORNER_NAV_COMMAND_STOP = 0,
+    E25_CORNER_NAV_COMMAND_LINE,
+    E25_CORNER_NAV_COMMAND_HEADING,
+    E25_CORNER_NAV_COMMAND_TWIST,
+} e25_corner_nav_command_t;
+
+typedef struct {
+    float advance_distance_m;
+    float advance_speed_mps;
+    float advance_max_angular_speed_radps;
+    uint32_t advance_timeout_ms;
+    uint32_t settle_ms;
+    float turn_angle_deg;
+    float turn_tolerance_deg;
+    float turn_min_angular_speed_radps;
+    float turn_max_angular_speed_radps;
+    uint32_t turn_timeout_ms;
+    float wrong_direction_fault_deg;
+    uint8_t reacquire_line_mask;
+    uint32_t reacquire_confirm_ms;
+    float reacquire_angular_speed_radps;
+    float reacquire_max_angle_deg;
+    uint32_t reacquire_timeout_ms;
+} e25_corner_nav_config_t;
+
+typedef struct {
+    uint32_t now_ms;
+    float distance_m;
+    float yaw_deg;
+    float yaw_unwrapped_deg;
+    uint8_t line_detected;
+    uint8_t line_bits;
+    uint8_t corner_trigger;
+} e25_corner_nav_input_t;
+
+typedef struct {
+    e25_corner_nav_state_t state;
+    e25_corner_nav_fault_t fault;
+    e25_corner_nav_command_t command;
+    uint8_t line_required;
+    float linear_speed_mps;
+    float angular_speed_radps;
+    float target_yaw_deg;
+    float turn_progress_deg;
+    uint8_t corner_started_event;
+    uint8_t corner_completed_event;
+    uint8_t fault_event;
+} e25_corner_nav_output_t;
+
+typedef struct {
+    e25_corner_nav_config_t config;
+    e25_corner_nav_output_t output;
+    uint32_t state_started_ms;
+    uint32_t line_candidate_since_ms;
+    float trigger_distance_m;
+    float trigger_yaw_deg;
+    float trigger_yaw_unwrapped_deg;
+    uint8_t line_candidate_active;
+} e25_corner_nav_t;
+
+void E25CornerNav_Init(e25_corner_nav_t *navigation,
+                       const e25_corner_nav_config_t *config);
+void E25CornerNav_Reset(e25_corner_nav_t *navigation);
+void E25CornerNav_Step(e25_corner_nav_t *navigation,
+                       const e25_corner_nav_input_t *input);
+const char *E25CornerNav_StateName(e25_corner_nav_state_t state);
+const char *E25CornerNav_FaultName(e25_corner_nav_fault_t fault);
+
+#endif /* CONTROL_E25_CORNER_NAV_H_ */

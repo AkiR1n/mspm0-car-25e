@@ -37,6 +37,7 @@ add_executable(e25_mission_tests
     test_e25_mission.c
     ../Control/e25_mission.c
     ../Control/e25_corner_detector.c
+    ../Control/e25_corner_nav.c
     ../Control/wrap_math.c
 )
 target_include_directories(e25_mission_tests PRIVATE ../Control)

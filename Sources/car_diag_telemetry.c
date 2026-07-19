@@ -60,6 +60,9 @@ size_t CarDiagTelemetry_Encode(const app_state_snapshot_t *state,
     payload[10] = state->e25.completed_laps;
     payload[11] = state->e25.vertex_in_lap;
     payload[12] = state->sensors.button_mask;
+    payload[13] =
+        (uint8_t)(((uint8_t)state->e25_navigation.state & 0x0Fu) |
+                  (((uint8_t)state->e25_navigation.fault & 0x0Fu) << 4u));
     WriteU16(&payload[14], (uint16_t)state->sensors.line_position);
     WriteU32(&payload[16], state->uptime_ms);
     WriteU32(&payload[20], state->imu.fault_flags);

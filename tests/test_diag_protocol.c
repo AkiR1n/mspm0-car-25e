@@ -90,6 +90,8 @@ static void TestCarTelemetryLayout(void)
     state.e25.target_laps = 5u;
     state.e25.completed_laps = 2u;
     state.e25.phase = 0.625f;
+    state.e25_navigation.state = E25_CORNER_NAV_TURN_LEFT;
+    state.e25_navigation.fault = E25_CORNER_NAV_FAULT_WRONG_DIRECTION;
     state.control.left_measured_mps = 0.12f;
 
     assert(CarDiagTelemetry_Encode(&state, payload, sizeof(payload)) ==
@@ -98,6 +100,9 @@ static void TestCarTelemetryLayout(void)
     assert(payload[1] == 1u);
     assert(payload[6] == 0x55u);
     assert(payload[9] == 5u);
+    assert(payload[13] ==
+           (uint8_t)(E25_CORNER_NAV_TURN_LEFT |
+                     (E25_CORNER_NAV_FAULT_WRONG_DIRECTION << 4u)));
     assert(ReadU16(&payload[14]) == (uint16_t)-30);
     assert(ReadI64(&payload[36]) == -1234567890123LL);
     assert(ReadI64(&payload[44]) == 1234567890123LL);

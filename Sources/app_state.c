@@ -174,6 +174,15 @@ void AppState_PublishE25(const e25_mission_output_t *output) {
     Unlock();
 }
 
+void AppState_PublishE25Navigation(const e25_corner_nav_output_t *output) {
+    if (output == NULL) {
+        return;
+    }
+    Lock();
+    s_state.e25_navigation = *output;
+    Unlock();
+}
+
 void AppState_SetLastEvent(uint32_t event) {
     Lock();
     s_state.last_event = event;

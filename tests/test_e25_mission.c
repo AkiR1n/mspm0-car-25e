@@ -2,6 +2,7 @@
 #include <stdio.h>
 
 #include "e25_corner_detector.h"
+#include "e25_corner_nav.h"
 #include "e25_mission.h"
 
 static e25_mission_config_t MakeConfig(void)
@@ -27,8 +28,10 @@ static e25_mission_input_t MakeInput(uint32_t now_ms, float distance_m)
         .now_ms = now_ms,
         .distance_m = distance_m,
         .line_detected = 1u,
+        .line_loss_allowed = 0u,
         .imu_healthy = 1u,
         .supervisor_link_healthy = 1u,
+        .corner_navigation_healthy = 1u,
         .vehicle_stopped = 0u,
         .corner_event = 0u,
     };
@@ -118,6 +121,27 @@ static void TestLineLossStopsImmediatelyThenLatches(void)
     assert(mission.output.fault == E25_FAULT_LINE_LOST);
 }
 
+static void TestLineLossIsScopedToTracking(void)
+{
+    const e25_mission_config_t config = MakeConfig();
+    e25_mission_t mission;
+    e25_mission_input_t input;
+
+    StartMission(&mission, &config, 1u, 0u);
+    input = MakeInput(10u, 0.01f);
+    input.line_detected = 0u;
+    input.line_loss_allowed = 1u;
+    E25Mission_Step(&mission, &input);
+    assert(mission.output.state == E25_MISSION_RUNNING);
+    assert(mission.output.drive_enabled != 0u);
+
+    input.now_ms = 20u;
+    input.corner_navigation_healthy = 0u;
+    E25Mission_Step(&mission, &input);
+    assert(mission.output.state == E25_MISSION_FAULT);
+    assert(mission.output.fault == E25_FAULT_CORNER_NAVIGATION);
+}
+
 static void TestFaultsRequireExplicitReset(void)
 {
     e25_mission_config_t config = MakeConfig();
@@ -168,7 +192,8 @@ static void TestTimeWrapAndRuntimeTimeout(void)
 static void TestCornerDebounceAndSeparation(void)
 {
     const e25_corner_detector_config_t config = {
-        .min_active_sensors = 4u,
+        .required_active_mask = 0x07u,
+        .max_active_sensors = 4u,
         .confirm_ms = 10u,
         .release_ms = 10u,
         .initial_guard_ms = 20u,
@@ -179,8 +204,10 @@ static void TestCornerDebounceAndSeparation(void)
     e25_corner_detector_t detector;
 
     E25CornerDetector_Init(&detector, &config, 0u, 0.0f);
-    assert(E25CornerDetector_Update(&detector, 25u, 0.15f, 1u, 0x0Fu) == 0u);
-    assert(E25CornerDetector_Update(&detector, 36u, 0.15f, 1u, 0x0Fu) != 0u);
+    assert(E25CornerDetector_Update(&detector, 24u, 0.15f, 1u, 0x70u) == 0u);
+    assert(E25CornerDetector_Update(&detector, 25u, 0.15f, 1u, 0x7Fu) == 0u);
+    assert(E25CornerDetector_Update(&detector, 26u, 0.15f, 1u, 0x07u) == 0u);
+    assert(E25CornerDetector_Update(&detector, 37u, 0.15f, 1u, 0x0Fu) != 0u);
     assert(E25CornerDetector_Update(&detector, 50u, 0.16f, 1u, 0x0Fu) == 0u);
     assert(E25CornerDetector_Update(&detector, 60u, 0.17f, 1u, 0x01u) == 0u);
     assert(E25CornerDetector_Update(&detector, 71u, 0.18f, 1u, 0x01u) == 0u);
@@ -189,13 +216,208 @@ static void TestCornerDebounceAndSeparation(void)
     assert(detector.event_count == 2u);
 }
 
+static e25_corner_nav_config_t MakeCornerNavConfig(void)
+{
+    const e25_corner_nav_config_t config = {
+        .advance_distance_m = 0.07f,
+        .advance_speed_mps = 0.08f,
+        .advance_max_angular_speed_radps = 0.4f,
+        .advance_timeout_ms = 1000u,
+        .settle_ms = 100u,
+        .turn_angle_deg = 90.0f,
+        .turn_tolerance_deg = 5.0f,
+        .turn_min_angular_speed_radps = 0.75f,
+        .turn_max_angular_speed_radps = 1.8f,
+        .turn_timeout_ms = 2000u,
+        .wrong_direction_fault_deg = 10.0f,
+        .reacquire_line_mask = 0x1Cu,
+        .reacquire_confirm_ms = 40u,
+        .reacquire_angular_speed_radps = 0.8f,
+        .reacquire_max_angle_deg = 110.0f,
+        .reacquire_timeout_ms = 1000u,
+    };
+    return config;
+}
+
+static e25_corner_nav_input_t MakeCornerNavInput(uint32_t now_ms,
+                                                  float distance_m,
+                                                  float yaw_deg,
+                                                  float yaw_unwrapped_deg)
+{
+    const e25_corner_nav_input_t input = {
+        .now_ms = now_ms,
+        .distance_m = distance_m,
+        .yaw_deg = yaw_deg,
+        .yaw_unwrapped_deg = yaw_unwrapped_deg,
+        .line_detected = 1u,
+        .line_bits = 0x08u,
+        .corner_trigger = 0u,
+    };
+    return input;
+}
+
+static void EnterCornerTurn(e25_corner_nav_t *navigation,
+                            const e25_corner_nav_config_t *config)
+{
+    e25_corner_nav_input_t input;
+
+    E25CornerNav_Reset(navigation);
+    input = MakeCornerNavInput(0u, 0.0f, 0.0f, 0.0f);
+    input.corner_trigger = 1u;
+    E25CornerNav_Step(navigation, &input);
+    input = MakeCornerNavInput(100u, 0.071f, 0.0f, 0.0f);
+    E25CornerNav_Step(navigation, &input);
+    input.now_ms += config->settle_ms;
+    E25CornerNav_Step(navigation, &input);
+    assert(navigation->output.state == E25_CORNER_NAV_TURN_LEFT);
+}
+
+static uint32_t EnterCornerReacquire(
+    e25_corner_nav_t *navigation,
+    const e25_corner_nav_config_t *config)
+{
+    e25_corner_nav_input_t input;
+    uint32_t now_ms;
+
+    EnterCornerTurn(navigation, config);
+    now_ms = 100u + config->settle_ms + 20u;
+    input = MakeCornerNavInput(now_ms, 0.071f, 85.0f, 85.0f);
+    input.line_detected = 0u;
+    input.line_bits = 0u;
+    E25CornerNav_Step(navigation, &input);
+    assert(navigation->output.state == E25_CORNER_NAV_REACQUIRE);
+    return now_ms;
+}
+
+static void TestCornerNavigationHappyPathAcrossYawWrap(void)
+{
+    const e25_corner_nav_config_t config = MakeCornerNavConfig();
+    e25_corner_nav_t navigation;
+    e25_corner_nav_input_t input;
+
+    E25CornerNav_Init(&navigation, &config);
+    assert(navigation.output.state == E25_CORNER_NAV_TRACK);
+    assert(navigation.output.command == E25_CORNER_NAV_COMMAND_LINE);
+    assert(navigation.output.line_required != 0u);
+
+    input = MakeCornerNavInput(100u, 1.0f, 170.0f, 170.0f);
+    input.line_bits = 0x07u;
+    input.corner_trigger = 1u;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_ADVANCE);
+    assert(navigation.output.corner_started_event != 0u);
+    assert(navigation.output.command == E25_CORNER_NAV_COMMAND_HEADING);
+    assert(navigation.output.line_required == 0u);
+    assert(navigation.output.target_yaw_deg == 170.0f);
+
+    input = MakeCornerNavInput(700u, 1.071f, 170.0f, 170.0f);
+    input.line_detected = 0u;
+    input.line_bits = 0u;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_SETTLE);
+    assert(navigation.output.command == E25_CORNER_NAV_COMMAND_STOP);
+
+    input.now_ms = 800u;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_TURN_LEFT);
+    assert(navigation.output.command == E25_CORNER_NAV_COMMAND_HEADING);
+    assert(navigation.output.target_yaw_deg == 260.0f);
+
+    input = MakeCornerNavInput(1400u, 1.071f, -105.0f, 255.0f);
+    input.line_detected = 0u;
+    input.line_bits = 0u;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_REACQUIRE);
+    assert(navigation.output.command == E25_CORNER_NAV_COMMAND_TWIST);
+
+    input = MakeCornerNavInput(1420u, 1.071f, -104.0f, 256.0f);
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_REACQUIRE);
+    assert(navigation.output.corner_completed_event == 0u);
+
+    input.now_ms = 1460u;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_TRACK);
+    assert(navigation.output.corner_completed_event != 0u);
+    assert(navigation.output.line_required != 0u);
+
+    input.now_ms = 1480u;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.corner_completed_event == 0u);
+}
+
+static void TestCornerNavigationFaultsStopTheManeuver(void)
+{
+    const e25_corner_nav_config_t config = MakeCornerNavConfig();
+    e25_corner_nav_t navigation;
+    e25_corner_nav_input_t input;
+
+    E25CornerNav_Init(&navigation, &config);
+    input = MakeCornerNavInput(0u, 0.0f, 0.0f, 0.0f);
+    input.corner_trigger = 1u;
+    E25CornerNav_Step(&navigation, &input);
+    input.now_ms = config.advance_timeout_ms;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_FAULT);
+    assert(navigation.output.fault == E25_CORNER_NAV_FAULT_ADVANCE_TIMEOUT);
+    assert(navigation.output.command == E25_CORNER_NAV_COMMAND_STOP);
+
+    EnterCornerTurn(&navigation, &config);
+    input = MakeCornerNavInput(100u + config.settle_ms + 20u,
+                               0.071f,
+                               -11.0f,
+                               -11.0f);
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_FAULT);
+    assert(navigation.output.fault == E25_CORNER_NAV_FAULT_WRONG_DIRECTION);
+
+    EnterCornerTurn(&navigation, &config);
+    input = MakeCornerNavInput(100u + config.settle_ms +
+                                   config.turn_timeout_ms,
+                               0.071f,
+                               0.0f,
+                               0.0f);
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_FAULT);
+    assert(navigation.output.fault == E25_CORNER_NAV_FAULT_TURN_TIMEOUT);
+
+    const uint32_t reacquire_started_ms =
+        EnterCornerReacquire(&navigation, &config);
+    input = MakeCornerNavInput(reacquire_started_ms + 20u,
+                               0.071f,
+                               111.0f,
+                               111.0f);
+    input.line_detected = 0u;
+    input.line_bits = 0u;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_FAULT);
+    assert(navigation.output.fault == E25_CORNER_NAV_FAULT_REACQUIRE_ANGLE);
+
+    const uint32_t reacquire_started_again_ms =
+        EnterCornerReacquire(&navigation, &config);
+    input = MakeCornerNavInput(reacquire_started_again_ms +
+                                   config.reacquire_timeout_ms,
+                               0.071f,
+                               90.0f,
+                               90.0f);
+    input.line_detected = 0u;
+    input.line_bits = 0u;
+    input.now_ms += 20u;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_FAULT);
+    assert(navigation.output.fault == E25_CORNER_NAV_FAULT_REACQUIRE_TIMEOUT);
+}
+
 int main(void)
 {
     TestOneToFiveLapsAndSingleFinish();
     TestLineLossStopsImmediatelyThenLatches();
+    TestLineLossIsScopedToTracking();
     TestFaultsRequireExplicitReset();
     TestTimeWrapAndRuntimeTimeout();
     TestCornerDebounceAndSeparation();
+    TestCornerNavigationHappyPathAcrossYawWrap();
+    TestCornerNavigationFaultsStopTheManeuver();
     puts("E25 mission tests passed");
     return 0;
 }
