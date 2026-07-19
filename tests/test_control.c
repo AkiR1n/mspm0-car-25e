@@ -71,6 +71,33 @@ static void TestChassisWheelSpeedDesaturation(void) {
     assert(targets.scale < 1.0f);
 }
 
+static void TestChassisDirectionalTrim(void) {
+    chassis_wheel_targets_t targets = {
+        .left_mps = 0.05f,
+        .right_mps = 0.05f,
+        .scale = 1.0f,
+    };
+
+    targets = ChassisKinematics_ApplyDirectionalTrim(
+        targets, 1.0f, 0.975f, 1.0f, 1.0f);
+    assert(Near(targets.left_mps, 0.05f, 1e-6f));
+    assert(Near(targets.right_mps, 0.04875f, 1e-6f));
+
+    targets.left_mps = -0.05f;
+    targets.right_mps = -0.05f;
+    targets = ChassisKinematics_ApplyDirectionalTrim(
+        targets, 1.0f, 0.975f, 1.0f, 1.0f);
+    assert(Near(targets.left_mps, -0.05f, 1e-6f));
+    assert(Near(targets.right_mps, -0.05f, 1e-6f));
+
+    targets.left_mps = -0.05f;
+    targets.right_mps = 0.05f;
+    targets = ChassisKinematics_ApplyDirectionalTrim(
+        targets, 1.0f, 0.975f, 1.0f, 1.0f);
+    assert(Near(targets.left_mps, -0.05f, 1e-6f));
+    assert(Near(targets.right_mps, 0.05f, 1e-6f));
+}
+
 static void TestLineController(void) {
     line_controller_t controller;
     pid_config_t config = MakePid(1.0f, 5.0f);
@@ -95,6 +122,7 @@ int main(void) {
     TestPidDynamicLimitIncludesFeedforwardHeadroom();
     TestWrapMath();
     TestChassisWheelSpeedDesaturation();
+    TestChassisDirectionalTrim();
     TestLineController();
     TestYawWrap();
     puts("control tests passed");

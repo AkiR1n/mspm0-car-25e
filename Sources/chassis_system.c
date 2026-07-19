@@ -7,6 +7,7 @@
 #include "button_drv.h"
 #include "car_config.h"
 #include "chassis.h"
+#include "chassis_kinematics.h"
 #include "encoder_drv.h"
 #include "feature_config.h"
 #include "line_sensor.h"
@@ -25,6 +26,23 @@ static chassis_t s_chassis;
 static line_sensor_t s_line_sensor;
 static line_controller_t s_line_controller;
 static yaw_controller_t s_yaw_controller;
+
+static void SetTrimmedWheelSpeeds(float left_mps, float right_mps)
+{
+    chassis_wheel_targets_t targets = {
+        .left_mps = left_mps,
+        .right_mps = right_mps,
+        .scale = 1.0f,
+    };
+
+    targets = ChassisKinematics_ApplyDirectionalTrim(
+        targets,
+        CAR_LEFT_FORWARD_TARGET_SCALE,
+        CAR_RIGHT_FORWARD_TARGET_SCALE,
+        CAR_LEFT_REVERSE_TARGET_SCALE,
+        CAR_RIGHT_REVERSE_TARGET_SCALE);
+    Chassis_SetWheelSpeed(&s_chassis, targets.left_mps, targets.right_mps);
+}
 
 void ChassisSystem_Init(void) {
     if (s_initialized != 0u) {
@@ -84,10 +102,12 @@ void ChassisSystem_SetTwist(float v_mps, float w_radps) {
                             v_mps,
                             w_radps,
                             CAR_MAX_LINEAR_SPEED_MPS);
+    SetTrimmedWheelSpeeds(Wheel_GetTargetSpeed(&s_left_wheel),
+                          Wheel_GetTargetSpeed(&s_right_wheel));
 }
 
 void ChassisSystem_SetWheelSpeeds(float left_mps, float right_mps) {
-    Chassis_SetWheelSpeed(&s_chassis, left_mps, right_mps);
+    SetTrimmedWheelSpeeds(left_mps, right_mps);
 }
 
 void ChassisSystem_ControlStep(float dt_s, chassis_debug_t *debug) {

@@ -23,3 +23,20 @@ chassis_wheel_targets_t ChassisKinematics_FromTwist(float v_mps,
     }
     return targets;
 }
+
+chassis_wheel_targets_t ChassisKinematics_ApplyDirectionalTrim(
+    chassis_wheel_targets_t targets,
+    float left_forward_scale,
+    float right_forward_scale,
+    float left_reverse_scale,
+    float right_reverse_scale)
+{
+    if ((targets.left_mps > 0.0f) && (targets.right_mps > 0.0f)) {
+        targets.left_mps *= left_forward_scale;
+        targets.right_mps *= right_forward_scale;
+    } else if ((targets.left_mps < 0.0f) && (targets.right_mps < 0.0f)) {
+        targets.left_mps *= left_reverse_scale;
+        targets.right_mps *= right_reverse_scale;
+    }
+    return targets;
+}

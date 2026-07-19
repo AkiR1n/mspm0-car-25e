@@ -17,7 +17,7 @@
 - Bosch BMI08x SensorAPI 驱动的 BMI088 SPI 后端
 - 400 Hz 陀螺仪 DRDY 中断和 1 MHz 硬件时间戳
 - 启动零偏校准、在线静止判定和 x-io Fusion yaw 管线
-- I2C OLED、四个按键、LED 和低电平有效蜂鸣器
+- I2C OLED、四个按键、LED 和 PA2 高电平有效蜂鸣器
 - UART0 有线控制台和 UART1 无线串口镜像
 - SysConfig、CMake、VS Code、J-Link 和主机单元测试
 

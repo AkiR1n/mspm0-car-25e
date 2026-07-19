@@ -132,3 +132,37 @@ firmware returned to `IDLE` with IMU and UART0 diagnostics clean. An
 under-reset attach reaches the TI debug port but fails during MSPM0 AP type
 handling, so that optional connection mode remains a host-tool compatibility
 limitation.
+
+## Ground Speed Calibration (2026-07-19)
+
+The latest `main` firmware was programmed and verified through the wireless
+CMSIS-DAP. The control center recorded Diagnostic v1 telemetry at 10 Hz while
+all motion commands remained bounded and ended with an explicit stop.
+
+- `0.04 m/s` moved continuously but started reluctantly and was slightly
+  unstable. `0.05 m/s` is the current minimum reliable ground speed.
+- Three untrimmed forward runs at `0.05 m/s` for 5 s accumulated 0.6917 m on
+  the left and 0.7234 m on the right. The right wheel travelled about 4.5%
+  farther, and the vehicle visibly steered left in every run.
+- Three reverse runs at `-0.05 m/s` for 5 s were visually usable and did not
+  show a repeatable steering error. Reverse calibration therefore remains
+  unchanged.
+- Directional target scaling was added after twist desaturation and before the
+  wheel-speed loops. It applies only when both wheels travel in the same
+  direction, so reverse and in-place rotation can retain independent values.
+- Forward right-wheel scales of 0.970 and 0.980 bracketed the useful range:
+  0.970 produced a slight right bias, while 0.980 still produced a left bias.
+  The accepted baseline is left 1.000, right 0.975 for forward motion and
+  1.000/1.000 for reverse motion.
+- The three final 0.975 runs accumulated 0.7104 m on the left and 0.7026 m on
+  the right, an aggregate difference of about 1.1%. This is accepted as the
+  low-speed baseline because individual runs varied around straight and the
+  remaining error is smaller than the original repeatable bias.
+- A known startup transient remains: at the same applied 0.10 duty, the right
+  encoder reports motion about 100-300 ms before the left. The vehicle may
+  shift left briefly and then recover. This likely reflects different forward
+  breakaway thresholds and is deferred until low-speed line following shows
+  whether it materially affects the competition path.
+
+The control-center logs are stored under `e25-control-center/logs/` with the
+`straight-*`, `trim097-*`, `trim098-*`, and `trim0975-*` prefixes.
