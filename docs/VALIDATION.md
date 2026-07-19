@@ -475,3 +475,21 @@ without calling queue- or mutex-backed diagnostics. Host and sanitizer suites
 again pass 4/4; Debug firmware builds at 97,680 bytes Flash and 21,816 bytes
 link-time SRAM. The corrected image still requires a flash and repeated real
 set/query/defaults acknowledgement test before any motion.
+
+Commit `1516f6e` was programmed with pre/post verification and normally reset.
+The real UART/telemetry loop then completed the full static sequence: revision
+1 defaults, `line_kp=0.40` at revision 2, restored defaults at revision 3,
+`line_kp=0.40` at revision 4, and `line_max_w=0.80 rad/s` at revision 5. Every
+CLI operation waited for and displayed the MCU-applied value. Three seconds
+after the last update, telemetry remained fresh with zero frame errors, `IDLE`,
+ESTOP clear, and zero wheel targets, measured speeds and duties.
+
+With the control center temporarily disconnected, the raw `tune` terminal
+command also returned all six values and matching active/requested revision 5;
+a following raw `status` command proved that the console task remained alive
+and all outputs were still zero. Reconnecting the control center resumed the
+128-byte stream at revision 5 with no gaps. The runtime tuning interface is
+therefore statically accepted on the real MCU. The volatile candidates retained
+for the next bounded tracking test are `line_kp=0.40`, `line_ki=0`,
+`line_kd=0.0004`, `line_max_w=0.80 rad/s`, right-forward scale `0.975`, and E25
+cruise `0.12 m/s`; their dynamic line response is not yet accepted.
