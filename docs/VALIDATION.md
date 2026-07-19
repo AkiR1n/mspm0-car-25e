@@ -257,5 +257,19 @@ left until at least 85 degrees. Host and sanitizer suites pass 4/4, the Debug
 firmware builds at 94,368 bytes Flash and 21,744 bytes SRAM, and the revision
 was programmed and verified through the wireless CMSIS-DAP. After reset the
 control center reported `IDLE`, zero outputs, IMU healthy and navigation
-`TRACK/NONE`. A third single-corner run remains required to validate the
-tighter exit-angle window on the ground.
+`TRACK/NONE`.
+
+The third bounded run is
+`e25-control-center/logs/e25-corner-070-r3.jsonl`. The tighter window took
+effect: measured from the `ADVANCE` trigger sample to the successful
+`REACQUIRE -> TRACK` transition, the turn was +87.69 degrees rather than the
+misleading +82.28-degree whole-log endpoint difference. Reacquisition began at
++76.43 degrees while braking, and completion occurred on centered OUT4 with
+gyro Z at -0.31 degrees/s. It counted exactly one vertex, retained
+`nav_fault=NONE`, and had zero line-loss transitions while in `TRACK`; the one
+raw line disappearance occurred inside the intentionally line-optional corner
+maneuver. The outgoing line remained on OUT4 for about 0.7 s, then moved to
+OUT3 and the ordinary line controller began a positive-yaw correction before
+the six-second bound issued its explicit stop. Final targets, measured speeds
+and duties were zero. Operator visual confirmation of the third exit remains
+pending before fixing these parameters and advancing to a complete lap.
