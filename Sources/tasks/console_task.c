@@ -1,5 +1,6 @@
 #include "console_task.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -190,6 +191,7 @@ static void PrintHelp(void)
     UartConsole_Printf(
         "commands: help status stop estop clear "
         "mode,idle|manual|line|yaw|e25 twist,v,w motor,left,right "
+        "line,start,mps "
         "yaw,deg e25 e25,laps,N e25,arm e25,start[,N] e25,reset "
         "diag,hello diag,once diag,stream,Hz diag,off "
         "imu bmi088 encoder line buttons taskstat uartstat config\r\n");
@@ -264,6 +266,22 @@ static void HandleCommand(char *line)
         AppState_SetManualTwist(0.0f, 0.0f);
         AppState_SetEstop(0u);
         UartConsole_Printf("ok estop cleared; mode=IDLE\r\n");
+    } else if (strncmp(line, "line,start,", 11u) == 0) {
+        float speed_mps;
+
+        if ((ParseFloat(line + 11u, &speed_mps) == 0) ||
+            !isfinite(speed_mps) ||
+            (speed_mps < CAR_LINE_MIN_SPEED_MPS) ||
+            (speed_mps > CAR_LINE_MAX_SPEED_MPS)) {
+            UartConsole_Printf("error usage line,start,%.2f..%.2f\r\n",
+                               (double)CAR_LINE_MIN_SPEED_MPS,
+                               (double)CAR_LINE_MAX_SPEED_MPS);
+            return;
+        }
+        AppState_SetLineSpeed(speed_mps);
+        AppState_SetModeRequest(APP_MODE_LINE_FOLLOW);
+        UartConsole_Printf("ok line start speed=%.3f\r\n",
+                           (double)speed_mps);
     } else if (strncmp(line, "mode,", 5u) == 0) {
         const char *mode = line + 5u;
 
@@ -483,11 +501,13 @@ static void HandleCommand(char *line)
     } else if (strcmp(line, "config") == 0) {
         UartConsole_Printf(
             "config wheel_base=%.3f max_v=%.3f max_w=%.3f "
-            "line_v=%.3f bmi_scale=%.7f\r\n",
+            "line_default=%.3f line_range=%.3f..%.3f bmi_scale=%.7f\r\n",
             (double)CAR_WHEEL_BASE_M,
             (double)CAR_MAX_LINEAR_SPEED_MPS,
             (double)CAR_MAX_ANGULAR_SPEED_RADPS,
             (double)CAR_LINE_DEFAULT_SPEED_MPS,
+            (double)CAR_LINE_MIN_SPEED_MPS,
+            (double)CAR_LINE_MAX_SPEED_MPS,
             (double)CAR_BMI088_CONFIG.gyro_scale[2]);
     } else {
         UartConsole_Printf("error unknown command: %s\r\n", line);

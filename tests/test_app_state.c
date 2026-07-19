@@ -46,9 +46,19 @@ static void TestEstopRejectsQueuedE25Start(void) {
     assert(after.e25_start_sequence == before.e25_start_sequence + 1u);
 }
 
+static void TestLineSpeedRequest(void) {
+    app_request_t request;
+
+    AppState_Init();
+    AppState_SetLineSpeed(0.05f);
+    AppState_GetRequest(&request);
+    assert(request.line_speed_mps == 0.05f);
+}
+
 int main(void) {
     TestEstopClearDiscardsQueuedMode();
     TestEstopRejectsQueuedE25Start();
+    TestLineSpeedRequest();
     puts("app state tests passed");
     return 0;
 }

@@ -52,6 +52,13 @@ void AppState_SetManualWheels(float left_mps, float right_mps) {
     Unlock();
 }
 
+void AppState_SetLineSpeed(float speed_mps) {
+    Lock();
+    s_state.request.line_speed_mps = speed_mps;
+    ++s_state.request.sequence;
+    Unlock();
+}
+
 void AppState_SetTargetYaw(float yaw_deg) {
     Lock();
     s_state.request.target_yaw_deg = yaw_deg;

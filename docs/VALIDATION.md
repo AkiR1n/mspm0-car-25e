@@ -166,3 +166,18 @@ all motion commands remained bounded and ended with an explicit stop.
 
 The control-center logs are stored under `e25-control-center/logs/` with the
 `straight-*`, `trim097-*`, `trim098-*`, and `trim0975-*` prefixes.
+
+## Bounded Line-Follow Entry (2026-07-19)
+
+The ordinary line-follow path no longer starts at the earlier 0.18 m/s
+template value. Its default is 0.05 m/s, and the atomic
+`line,start,<speed_mps>` command accepts only 0.05-0.15 m/s before requesting
+LINE mode. The selected speed is stored in application state and used by the
+MCU-local line controller; line loss still disables the chassis command
+immediately.
+
+Host tests passed 4/4, the full Debug firmware built at 91,808 bytes Flash and
+21,720 bytes SRAM, and wireless CMSIS-DAP programming, verification and reset
+completed. After reconnect, the real vehicle remained in IDLE on white ground
+with no line detected, zero targets, zero measured wheel speeds and a healthy
+IMU. No line-follow motion was performed during this static verification.

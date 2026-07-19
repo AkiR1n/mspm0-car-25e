@@ -133,6 +133,7 @@ void AppTask(void *argument) {
 
     (void)argument;
     E25Mission_Init(&e25_mission, &CAR_E25_MISSION_CONFIG);
+    AppState_SetLineSpeed(CAR_LINE_DEFAULT_SPEED_MPS);
     AppState_SetBootComplete(1u);
 #if !CAR_ENABLE_BMI088
     SignalDriver_Emit(SIGNAL_EVENT_READY);
@@ -252,7 +253,7 @@ void AppTask(void *argument) {
 
                 command.enabled = 1u;
                 command.type = CHASSIS_COMMAND_TWIST;
-                command.v_mps = CAR_LINE_DEFAULT_SPEED_MPS;
+                command.v_mps = request.line_speed_mps;
                 command.w_radps = CAR_LINE_STEER_SIGN * steer;
             }
 #endif

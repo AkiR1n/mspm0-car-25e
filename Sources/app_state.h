@@ -30,6 +30,7 @@ typedef struct {
     float manual_left_mps;
     float manual_right_mps;
     uint32_t manual_updated_ms;
+    float line_speed_mps;
     float target_yaw_deg;
     uint8_t e25_target_laps;
     uint32_t e25_start_sequence;
@@ -79,6 +80,7 @@ void AppState_SetBootComplete(uint8_t complete);
 void AppState_SetModeRequest(app_mode_t mode);
 void AppState_SetManualTwist(float v_mps, float w_radps);
 void AppState_SetManualWheels(float left_mps, float right_mps);
+void AppState_SetLineSpeed(float speed_mps);
 void AppState_SetTargetYaw(float yaw_deg);
 void AppState_SetE25TargetLaps(uint8_t target_laps);
 void AppState_RequestE25Start(void);
