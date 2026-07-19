@@ -401,3 +401,24 @@ reported `IDLE`, ESTOP clear, command disabled, zero wheel targets and measured
 speeds, encoder counts `0,0`, IMU fault flags zero, navigation `TRACK/NONE`, and
 zero diagnostic errors or sequence gaps. The `0x10` line pattern records the
 vehicle's stopped fifth-run pose. No post-flash motion command was issued.
+
+The sixth bounded run is
+`e25-control-center/logs/e25-corner-070-r6.jsonl`. It completed the corner in
+3.638 seconds, counted exactly one vertex, returned to `TRACK`, and reported no
+navigation fault or line loss while tracking. The final mission `ABORTED` fault
+is the expected CLI cleanup after the seven-second single-corner bound: one
+corner cannot finish a four-vertex lap. Final wheel targets, measured speeds and
+duties were all zero.
+
+The trace confirms that pose capture now happens before gyro settling. Relative
+to the trigger yaw, OUT4 was centered from about +85.12 degrees. At about
++89.46 degrees, with OUT4 still centered and gyro Z still approximately
++10.69 degrees/s, the controller immediately changed both linear and angular
+commands to zero. It held the captured pose while the chassis settled, then
+completed reacquisition at +89.90 degrees with OUT4 centered and gyro Z about
++1.30 degrees/s. Normal `0.12 m/s` tracking resumed and retained OUT4 until the
+external bound stopped the run. The operator reported that the vehicle entered
+the new straight essentially straight. Machine evidence and visual observation
+therefore both accept the current single-right-angle baseline; the next dynamic
+step is one complete bounded counterclockwise lap rather than further tuning on
+the isolated corner.
