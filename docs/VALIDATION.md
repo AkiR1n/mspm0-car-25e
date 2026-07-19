@@ -205,7 +205,14 @@ reacquisition succeeds.
 
 The updated host suite and Address/UndefinedBehavior Sanitizer suite both pass
 4/4, and the Debug firmware builds at 93,864 bytes Flash and 21,744 bytes SRAM.
-This firmware has not yet been programmed or physically accepted. The grayscale
-sensor detection line to wheel-axle center distance was measured at about 70 mm,
-so the checked-in advance is now 0.070 m. Dynamic stopping and tire slip may
-still require a small correction during the single-corner test.
+The grayscale sensor detection line to wheel-axle center distance was measured
+at about 70 mm, so the checked-in advance is 0.070 m. Dynamic stopping and tire
+slip may still require a small correction during the single-corner test.
+
+Commit `a703b53` was then programmed through the wireless CMSIS-DAP using
+pre-verification, write verification and a normal reset. After the control
+center reconnected, telemetry reported `IDLE`, ESTOP clear, no active command,
+zero wheel targets and measured speeds, encoder counts `0,0`, IMU ready with no
+fault, and E25 navigation `TRACK/NONE`. The diagnostic stream initially showed
+no frame errors or sequence gaps. No motor command was sent during this static
+post-flash regression; the corner maneuver remains dynamically unverified.
