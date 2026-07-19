@@ -324,3 +324,35 @@ Diagnostic frame errors remained zero; the one sequence gap was the expected
 transport discontinuity across flashing/reconnection. No motion command was
 sent during this static post-flash check. The fourth single-corner run remains
 the next dynamic acceptance test.
+
+The fourth bounded run is
+`e25-control-center/logs/e25-corner-070-r4.jsonl`. It safely triggered one
+corner and traversed `TRACK -> ADVANCE -> SETTLE -> TURN_LEFT -> REACQUIRE` with
+no navigation fault. OUT3 preview worked as intended: at the `REACQUIRE` entry,
+relative yaw was +72.63 degrees and the angular command then fell from 0.75 to
+0.59, 0.35 and 0.14 rad/s while the line progressed through `0x06` and `0x04`.
+The maneuver did not complete before the six-second external bound. It settled
+at about +84.6 degrees relative yaw on `0x0C` (OUT3+OUT4), so no vertex was
+counted and the CLI cleanup recorded the expected `ABORTED` mission fault.
+Final targets, measured wheel speeds and duties were zero.
+
+The failure was a drivetrain operating-point issue rather than a missed corner
+or another overshoot. At the stalled pose, fused control requested about
+`0.215 rad/s`, which maps through the corrected 0.120 m wheel track to only
+about `-0.013/+0.013 m/s`. Both encoders remained mostly at zero while the wheel
+loops slowly accumulated approximately -17.8/+14.4 percent duty. Waiting longer
+for the integral to overcome in-place static friction would make completion
+timing load-dependent.
+
+The next revision therefore keeps the successful OUT3 deceleration and adds a
+guarded low-speed arc for the final alignment. At or beyond 80 degrees, with a
+contiguous line no farther than half the normalized array radius and gyro Z no
+greater than 20 degrees/s, `REACQUIRE` commands `0.05 m/s` forward while
+retaining the IMU/line angular correction. Any failed gate removes forward creep
+immediately. Across the permitted `-0.25..+0.75 rad/s` angular range and 0.120 m
+wheel track, this leaves both wheel targets non-negative, avoiding the observed
+opposed-wheel micro-speed dead zone. A host regression replays the fourth-run
+samples and proves that creep remains off during the high-rate turn, becomes
+active at the stalled operating point, and drops to zero on line loss or an
+outer-line pattern. Host and sanitizer suites pass 4/4; Debug firmware builds at
+95,200 bytes Flash and 21,760 bytes SRAM. Dynamic acceptance remains pending.

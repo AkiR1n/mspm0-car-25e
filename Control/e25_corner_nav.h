@@ -55,6 +55,10 @@ typedef struct {
     float reacquire_gyro_kd_radps_per_dps;
     float reacquire_line_kp_radps;
     float reacquire_slew_rate_radps2;
+    float reacquire_creep_speed_mps;
+    float reacquire_creep_min_angle_deg;
+    float reacquire_creep_max_gyro_dps;
+    float reacquire_creep_max_abs_line_position;
     float reacquire_min_angle_deg;
     float reacquire_max_angle_deg;
     uint32_t reacquire_timeout_ms;
@@ -97,6 +101,7 @@ typedef struct {
     float trigger_distance_m;
     float trigger_yaw_deg;
     float trigger_yaw_unwrapped_deg;
+    float reacquire_linear_speed_mps;
     float reacquire_command_radps;
     uint8_t line_candidate_active;
 } e25_corner_nav_t;

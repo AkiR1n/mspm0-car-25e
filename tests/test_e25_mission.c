@@ -245,6 +245,10 @@ static e25_corner_nav_config_t MakeCornerNavConfig(void)
         .reacquire_gyro_kd_radps_per_dps = 0.008f,
         .reacquire_line_kp_radps = 0.15f,
         .reacquire_slew_rate_radps2 = 4.0f,
+        .reacquire_creep_speed_mps = 0.05f,
+        .reacquire_creep_min_angle_deg = 80.0f,
+        .reacquire_creep_max_gyro_dps = 20.0f,
+        .reacquire_creep_max_abs_line_position = 0.50f,
         .reacquire_min_angle_deg = 60.0f,
         .reacquire_max_angle_deg = 110.0f,
         .reacquire_timeout_ms = 2500u,
@@ -361,6 +365,7 @@ static void TestCornerNavigationHappyPathAcrossYawWrap(void)
     assert(navigation.output.command == E25_CORNER_NAV_COMMAND_TWIST);
     assert(navigation.output.angular_speed_radps ==
            config.turn_min_angular_speed_radps);
+    assert(navigation.output.linear_speed_mps == 0.0f);
 
     input = MakeCornerNavInput(1420u, 1.071f, -118.0f, 242.0f);
     SetCornerNavLine(&input, 0x04u);
@@ -490,6 +495,10 @@ static void TestCornerNavigationUsesPreviewAndFusedDeceleration(void)
            opposite_line_navigation.output.angular_speed_radps);
     assert(navigation.output.angular_speed_radps <
            config.turn_min_angular_speed_radps);
+    assert(navigation.output.linear_speed_mps ==
+           config.reacquire_creep_speed_mps);
+    assert(opposite_line_navigation.output.linear_speed_mps ==
+           config.reacquire_creep_speed_mps);
 
     input.now_ms += 200u;
     input.yaw_deg = 88.0f;
@@ -500,6 +509,7 @@ static void TestCornerNavigationUsesPreviewAndFusedDeceleration(void)
     assert(navigation.output.angular_speed_radps < 0.0f);
     assert(navigation.output.angular_speed_radps >=
            -config.reacquire_reverse_max_angular_speed_radps);
+    assert(navigation.output.linear_speed_mps == 0.0f);
 }
 
 static void TestThirdRunTraceWouldDecelerateBeforeOut4(void)
@@ -560,6 +570,50 @@ static void TestThirdRunTraceWouldDecelerateBeforeOut4(void)
     input.gyro_z_dps = 37.4005f;
     E25CornerNav_Step(&navigation, &input);
     assert(navigation.output.angular_speed_radps < 0.0f);
+}
+
+static void TestFourthRunTraceUsesForwardCreepInsteadOfStalling(void)
+{
+    const e25_corner_nav_config_t config = MakeCornerNavConfig();
+    e25_corner_nav_t navigation;
+    e25_corner_nav_input_t input;
+
+    EnterCornerTurn(&navigation, &config);
+    input = MakeCornerNavInput(300u, 0.071f, 70.9300f, 70.9300f);
+    SetCornerNavLine(&input, 0x06u);
+    input.gyro_z_dps = 45.6804f;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_REACQUIRE);
+    assert(navigation.output.linear_speed_mps == 0.0f);
+
+    input.now_ms += 310u;
+    input.yaw_deg = 81.0298f;
+    input.yaw_unwrapped_deg = 81.0298f;
+    input.gyro_z_dps = 13.0181f;
+    SetCornerNavLine(&input, 0x04u);
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.linear_speed_mps ==
+           config.reacquire_creep_speed_mps);
+
+    input.now_ms += 220u;
+    input.yaw_deg = 82.4087f;
+    input.yaw_unwrapped_deg = 82.4087f;
+    input.gyro_z_dps = 1.8743f;
+    SetCornerNavLine(&input, 0x0Cu);
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.linear_speed_mps ==
+           config.reacquire_creep_speed_mps);
+    assert(navigation.output.angular_speed_radps > 0.0f);
+
+    input.now_ms += 20u;
+    SetCornerNavLine(&input, 0u);
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.linear_speed_mps == 0.0f);
+
+    input.now_ms += 20u;
+    SetCornerNavLine(&input, 0x01u);
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.linear_speed_mps == 0.0f);
 }
 
 static void TestCornerNavigationRejectsEarlyCenteredLine(void)
@@ -771,6 +825,7 @@ int main(void)
     TestCornerNavigationFaultsStopTheManeuver();
     TestCornerNavigationUsesPreviewAndFusedDeceleration();
     TestThirdRunTraceWouldDecelerateBeforeOut4();
+    TestFourthRunTraceUsesForwardCreepInsteadOfStalling();
     TestCornerNavigationRejectsEarlyCenteredLine();
     TestFourCornerPipelineRearmsAndFinishes();
     puts("E25 mission tests passed");

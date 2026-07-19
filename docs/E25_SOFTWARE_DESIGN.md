@@ -80,9 +80,14 @@ TRACK
   gyro Z supplies damping, and the seven-point line centroid supplies a small
   outgoing-line correction. A slew limiter makes the coarse-to-fine transition
   continuous, and a small bounded reverse command can actively remove residual
-  angular velocity. Completion requires a contiguous, centered OUT4 pattern,
-  yaw inside the final tolerance and low gyro Z for the full confirmation time.
-  The turn faults if it exceeds either yaw search bound or timeout.
+  angular velocity. Once the turn has reached the configured exit angle, gyro Z
+  is moderate and a contiguous near-center line is present, the controller adds
+  a low forward creep while retaining the fused angular correction. This keeps
+  both wheels moving in the same direction instead of asking the drivetrain for
+  an unreliable near-zero in-place rotation. Completion requires a contiguous,
+  centered OUT4 pattern, yaw inside the final tolerance and low gyro Z for the
+  full confirmation time. The turn faults if it exceeds either yaw search bound
+  or timeout.
 - A vertex is counted only after line reacquisition succeeds. The raw marker
   trigger never increments the lap count.
 
@@ -131,8 +136,11 @@ The current software defaults use `0x07`, 20 ms confirmation, 0.070 m advance,
 75 degrees retained as a sensor-independent fallback. Fine alignment is bounded
 to `-0.25..+0.75 rad/s` with a `4 rad/s^2` command slew limit. Completion needs
 centered OUT4 within `+/-1 degree`, gyro Z below `3 degrees/s`, and 120 ms
-stability. The differential-drive track is the approximately 0.120 m wheel
+stability. From 80 degrees onward, a contiguous line within half of the
+normalized array radius and gyro Z below 20 degrees/s enables a `0.05 m/s`
+forward creep; losing those conditions removes the creep immediately. The
+differential-drive track is the approximately 0.120 m wheel
 center-to-center distance; the 0.140 m wheel outer-to-outer width is only a
 mechanical envelope. The 0.070 m value follows the measured sensor-to-axle
 geometry. Host tests validate transitions and safety boundaries; this revised
-control handoff still requires a fourth bounded physical single-corner test.
+control handoff still requires another bounded physical single-corner test.

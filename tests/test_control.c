@@ -68,12 +68,20 @@ static void TestChassisWheelSpeedDesaturation(void) {
         ChassisKinematics_FromTwist(0.35f, 3.5f, 0.12f, 0.35f);
     const chassis_wheel_targets_t in_place =
         ChassisKinematics_FromTwist(0.0f, 0.75f, 0.12f, 0.0f);
+    const chassis_wheel_targets_t fine_left_arc =
+        ChassisKinematics_FromTwist(0.05f, 0.75f, 0.12f, 0.0f);
+    const chassis_wheel_targets_t fine_right_arc =
+        ChassisKinematics_FromTwist(0.05f, -0.25f, 0.12f, 0.0f);
 
     assert(Near(targets.left_mps, 0.0875f, 1e-6f));
     assert(Near(targets.right_mps, 0.35f, 1e-6f));
     assert(targets.scale < 1.0f);
     assert(Near(in_place.left_mps, -0.045f, 1e-6f));
     assert(Near(in_place.right_mps, 0.045f, 1e-6f));
+    assert(Near(fine_left_arc.left_mps, 0.005f, 1e-6f));
+    assert(Near(fine_left_arc.right_mps, 0.095f, 1e-6f));
+    assert(Near(fine_right_arc.left_mps, 0.065f, 1e-6f));
+    assert(Near(fine_right_arc.right_mps, 0.035f, 1e-6f));
 }
 
 static void TestChassisDirectionalTrim(void) {

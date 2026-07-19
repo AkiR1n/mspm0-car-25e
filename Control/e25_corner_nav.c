@@ -42,6 +42,17 @@ static uint8_t ConfigValid(const e25_corner_nav_config_t *config)
             (config->reacquire_gyro_kd_radps_per_dps > 0.0f) &&
             (config->reacquire_line_kp_radps >= 0.0f) &&
             (config->reacquire_slew_rate_radps2 > 0.0f) &&
+            (config->reacquire_creep_speed_mps > 0.0f) &&
+            (config->reacquire_creep_speed_mps <=
+             config->advance_speed_mps) &&
+            (config->reacquire_creep_min_angle_deg >=
+             config->reacquire_preview_min_angle_deg) &&
+            (config->reacquire_creep_min_angle_deg <
+             config->turn_angle_deg) &&
+            (config->reacquire_creep_max_gyro_dps >
+             config->reacquire_max_gyro_dps) &&
+            (config->reacquire_creep_max_abs_line_position > 0.0f) &&
+            (config->reacquire_creep_max_abs_line_position <= 1.0f) &&
             (config->reacquire_min_angle_deg <
              config->reacquire_preview_min_angle_deg) &&
             (config->reacquire_max_angle_deg > config->turn_angle_deg) &&
@@ -96,6 +107,7 @@ static void SetState(e25_corner_nav_t *navigation,
     navigation->state_started_ms = now_ms;
     navigation->last_command_ms = now_ms;
     navigation->line_candidate_active = 0u;
+    navigation->reacquire_linear_speed_mps = 0.0f;
     navigation->reacquire_command_radps = 0.0f;
 }
 
@@ -136,6 +148,8 @@ static void RefreshCommand(e25_corner_nav_t *navigation)
         break;
     case E25_CORNER_NAV_REACQUIRE:
         output->command = E25_CORNER_NAV_COMMAND_TWIST;
+        output->linear_speed_mps =
+            navigation->reacquire_linear_speed_mps;
         output->target_yaw_deg =
             navigation->trigger_yaw_deg + navigation->config.turn_angle_deg;
         output->angular_speed_radps =
@@ -313,6 +327,18 @@ void E25CornerNav_Step(e25_corner_nav_t *navigation,
                        input->now_ms);
             break;
         }
+
+        navigation->reacquire_linear_speed_mps =
+            ((input->line_detected != 0u) &&
+             (pattern_valid != 0u) &&
+             (turn_progress_deg >=
+              navigation->config.reacquire_creep_min_angle_deg) &&
+             (AbsFloat(input->gyro_z_dps) <=
+              navigation->config.reacquire_creep_max_gyro_dps) &&
+             (AbsFloat(normalized_line_position) <=
+              navigation->config.reacquire_creep_max_abs_line_position))
+                ? navigation->config.reacquire_creep_speed_mps
+                : 0.0f;
 
         if ((centered != 0u) &&
             (angle_acceptable != 0u) &&
