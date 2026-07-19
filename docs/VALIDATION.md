@@ -356,3 +356,11 @@ samples and proves that creep remains off during the high-rate turn, becomes
 active at the stalled operating point, and drops to zero on line loss or an
 outer-line pattern. Host and sanitizer suites pass 4/4; Debug firmware builds at
 95,200 bytes Flash and 21,760 bytes SRAM. Dynamic acceptance remains pending.
+
+Commit `e550dfb` was then programmed and verified through the wireless
+CMSIS-DAP, followed by a normal target reset. After the control center resumed,
+the first status and three consecutive watch samples reported `IDLE`, ESTOP
+clear, command disabled, zero targets and measured wheel speeds, encoder counts
+`0,0`, IMU fault flags zero, and navigation `TRACK/NONE`. Diagnostic errors and
+sequence gaps were both zero. The unchanged `0x0C` line pattern reflects the
+vehicle's stopped fourth-run pose; no movement command was issued after flashing.
