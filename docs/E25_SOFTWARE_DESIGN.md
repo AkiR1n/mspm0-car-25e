@@ -84,10 +84,14 @@ TRACK
   is moderate and a contiguous near-center line is present, the controller adds
   a low forward creep while retaining the fused angular correction. This keeps
   both wheels moving in the same direction instead of asking the drivetrain for
-  an unreliable near-zero in-place rotation. Completion requires a contiguous,
-  centered OUT4 pattern, yaw inside the final tolerance and low gyro Z for the
-  full confirmation time. The turn faults if it exceeds either yaw search bound
-  or timeout.
+  an unreliable near-zero in-place rotation. Creep enable/disable gyro thresholds
+  use hysteresis to avoid repeatedly starting and stopping near one threshold.
+  As soon as a contiguous centered OUT4 pattern and acceptable yaw coincide,
+  both linear and angular commands are removed so the pose is captured before
+  waiting for gyro Z to settle. If the stopped pose leaves either window, fused
+  correction resumes. Completion requires the captured conditions and low gyro
+  Z for the full confirmation time. The turn faults if it exceeds either yaw
+  search bound or timeout.
 - A vertex is counted only after line reacquisition succeeds. The raw marker
   trigger never increments the lap count.
 
@@ -137,8 +141,11 @@ The current software defaults use `0x07`, 20 ms confirmation, 0.070 m advance,
 to `-0.25..+0.75 rad/s` with a `4 rad/s^2` command slew limit. Completion needs
 centered OUT4 within `+/-1 degree`, gyro Z below `3 degrees/s`, and 120 ms
 stability. From 80 degrees onward, a contiguous line within half of the
-normalized array radius and gyro Z below 20 degrees/s enables a `0.05 m/s`
-forward creep; losing those conditions removes the creep immediately. The
+normalized array radius and gyro Z at or below 15 degrees/s enables a
+`0.05 m/s` forward creep. It remains enabled through short rate fluctuations,
+but line/position invalidation or gyro Z reaching 30 degrees/s removes it.
+Entering the centered `89..91 degree` capture window removes both commands
+immediately, before the low-rate confirmation timer begins. The
 differential-drive track is the approximately 0.120 m wheel
 center-to-center distance; the 0.140 m wheel outer-to-outer width is only a
 mechanical envelope. The 0.070 m value follows the measured sensor-to-axle

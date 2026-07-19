@@ -364,3 +364,33 @@ clear, command disabled, zero targets and measured wheel speeds, encoder counts
 `0,0`, IMU fault flags zero, and navigation `TRACK/NONE`. Diagnostic errors and
 sequence gaps were both zero. The unchanged `0x0C` line pattern reflects the
 vehicle's stopped fourth-run pose; no movement command was issued after flashing.
+
+The fifth bounded run is
+`e25-control-center/logs/e25-corner-070-r5.jsonl`. It crossed the fourth-run
+dead zone and exercised the forward creep, but ended with navigation fault
+`REACQUIRE_TIMEOUT` and therefore counted no vertex. Relative to the trigger,
+the vehicle reached about +95.15 degrees before the 2.5-second reacquisition
+bound stopped it. Final cleanup took about 0.10 seconds, added only about 2 mm,
+and left zero wheel targets, measured speeds and duties.
+
+The log isolates a state-condition error. OUT4 remained exactly centered from
+roughly +84.35 through +91.89 degrees. While yaw was inside the final
+`89..91 degree` window, gyro Z fell from about 10 to 5 degrees/s but did not
+reach the 3 degrees/s completion threshold. The controller kept the forward
+creep active while waiting for low gyro, so it drove through the valid pose;
+the line then moved to OUT4+OUT5 and OUT5. The negative fused correction slowed
+the rotation but could not recover the centered pose before timeout.
+
+The corrected sequence captures pose before confirming rest. Centered OUT4 plus
+acceptable yaw now removes both linear and angular commands immediately,
+regardless of the still-decaying gyro rate. If the vehicle remains centered and
+within angle tolerance, low gyro starts the existing 120 ms confirmation; if
+coasting takes it outside either window, fused correction resumes. Forward-creep
+rate gating also gains hysteresis: it enables at or below 15 degrees/s and does
+not disable for rate alone until 30 degrees/s, eliminating the fifth run's
+20-degree/s command chatter while retaining a high-rate cutoff. A fifth-run
+trace regression proves immediate zero-command capture at +89.28 degrees with
+gyro Z still about 10 degrees/s, eventual stable completion, and correction
+resume after a simulated drift outside the angle window. Host and sanitizer
+suites pass 4/4; Debug firmware builds at 95,264 bytes Flash and 21,760 bytes
+SRAM. Dynamic acceptance remains pending.

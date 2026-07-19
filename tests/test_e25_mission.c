@@ -247,7 +247,8 @@ static e25_corner_nav_config_t MakeCornerNavConfig(void)
         .reacquire_slew_rate_radps2 = 4.0f,
         .reacquire_creep_speed_mps = 0.05f,
         .reacquire_creep_min_angle_deg = 80.0f,
-        .reacquire_creep_max_gyro_dps = 20.0f,
+        .reacquire_creep_max_gyro_dps = 15.0f,
+        .reacquire_creep_stop_gyro_dps = 30.0f,
         .reacquire_creep_max_abs_line_position = 0.50f,
         .reacquire_min_angle_deg = 60.0f,
         .reacquire_max_angle_deg = 110.0f,
@@ -595,6 +596,28 @@ static void TestFourthRunTraceUsesForwardCreepInsteadOfStalling(void)
     assert(navigation.output.linear_speed_mps ==
            config.reacquire_creep_speed_mps);
 
+    input.now_ms += 20u;
+    input.gyro_z_dps = 22.0f;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.linear_speed_mps ==
+           config.reacquire_creep_speed_mps);
+
+    input.now_ms += 20u;
+    input.gyro_z_dps = 31.0f;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.linear_speed_mps == 0.0f);
+
+    input.now_ms += 20u;
+    input.gyro_z_dps = 20.0f;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.linear_speed_mps == 0.0f);
+
+    input.now_ms += 20u;
+    input.gyro_z_dps = 14.0f;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.linear_speed_mps ==
+           config.reacquire_creep_speed_mps);
+
     input.now_ms += 220u;
     input.yaw_deg = 82.4087f;
     input.yaw_unwrapped_deg = 82.4087f;
@@ -614,6 +637,58 @@ static void TestFourthRunTraceUsesForwardCreepInsteadOfStalling(void)
     SetCornerNavLine(&input, 0x01u);
     E25CornerNav_Step(&navigation, &input);
     assert(navigation.output.linear_speed_mps == 0.0f);
+}
+
+static void TestFifthRunTraceCapturesPoseBeforeGyroSettles(void)
+{
+    const e25_corner_nav_config_t config = MakeCornerNavConfig();
+    e25_corner_nav_t navigation;
+    e25_corner_nav_t drift_navigation;
+    e25_corner_nav_input_t input;
+
+    EnterCornerTurn(&navigation, &config);
+    input = MakeCornerNavInput(300u, 0.071f, 71.6024f, 71.6024f);
+    SetCornerNavLine(&input, 0x06u);
+    input.gyro_z_dps = 45.4814f;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_REACQUIRE);
+
+    input.now_ms += 900u;
+    input.yaw_deg = 89.2807f;
+    input.yaw_unwrapped_deg = 89.2807f;
+    input.gyro_z_dps = 10.1651f;
+    SetCornerNavLine(&input, 0x08u);
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_REACQUIRE);
+    assert(navigation.output.corner_completed_event == 0u);
+    assert(navigation.output.linear_speed_mps == 0.0f);
+    assert(navigation.output.angular_speed_radps == 0.0f);
+    drift_navigation = navigation;
+
+    input.now_ms += 60u;
+    input.yaw_deg = 90.0f;
+    input.yaw_unwrapped_deg = 90.0f;
+    input.gyro_z_dps = 2.0f;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_REACQUIRE);
+    assert(navigation.output.corner_completed_event == 0u);
+    assert(navigation.output.linear_speed_mps == 0.0f);
+    assert(navigation.output.angular_speed_radps == 0.0f);
+
+    input.now_ms += config.reacquire_confirm_ms;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_TRACK);
+    assert(navigation.output.corner_completed_event != 0u);
+
+    input.now_ms -= config.reacquire_confirm_ms;
+    input.yaw_deg = 91.2f;
+    input.yaw_unwrapped_deg = 91.2f;
+    E25CornerNav_Step(&drift_navigation, &input);
+    assert(drift_navigation.output.state == E25_CORNER_NAV_REACQUIRE);
+    assert(drift_navigation.output.corner_completed_event == 0u);
+    assert(drift_navigation.output.linear_speed_mps ==
+           config.reacquire_creep_speed_mps);
+    assert(drift_navigation.output.angular_speed_radps < 0.0f);
 }
 
 static void TestCornerNavigationRejectsEarlyCenteredLine(void)
@@ -826,6 +901,7 @@ int main(void)
     TestCornerNavigationUsesPreviewAndFusedDeceleration();
     TestThirdRunTraceWouldDecelerateBeforeOut4();
     TestFourthRunTraceUsesForwardCreepInsteadOfStalling();
+    TestFifthRunTraceCapturesPoseBeforeGyroSettles();
     TestCornerNavigationRejectsEarlyCenteredLine();
     TestFourCornerPipelineRearmsAndFinishes();
     puts("E25 mission tests passed");

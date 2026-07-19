@@ -58,6 +58,7 @@ typedef struct {
     float reacquire_creep_speed_mps;
     float reacquire_creep_min_angle_deg;
     float reacquire_creep_max_gyro_dps;
+    float reacquire_creep_stop_gyro_dps;
     float reacquire_creep_max_abs_line_position;
     float reacquire_min_angle_deg;
     float reacquire_max_angle_deg;
@@ -104,6 +105,7 @@ typedef struct {
     float reacquire_linear_speed_mps;
     float reacquire_command_radps;
     uint8_t line_candidate_active;
+    uint8_t reacquire_creep_active;
 } e25_corner_nav_t;
 
 void E25CornerNav_Init(e25_corner_nav_t *navigation,

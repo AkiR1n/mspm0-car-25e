@@ -51,6 +51,8 @@ static uint8_t ConfigValid(const e25_corner_nav_config_t *config)
              config->turn_angle_deg) &&
             (config->reacquire_creep_max_gyro_dps >
              config->reacquire_max_gyro_dps) &&
+            (config->reacquire_creep_stop_gyro_dps >
+             config->reacquire_creep_max_gyro_dps) &&
             (config->reacquire_creep_max_abs_line_position > 0.0f) &&
             (config->reacquire_creep_max_abs_line_position <= 1.0f) &&
             (config->reacquire_min_angle_deg <
@@ -109,6 +111,7 @@ static void SetState(e25_corner_nav_t *navigation,
     navigation->line_candidate_active = 0u;
     navigation->reacquire_linear_speed_mps = 0.0f;
     navigation->reacquire_command_radps = 0.0f;
+    navigation->reacquire_creep_active = 0u;
 }
 
 static void EnterFault(e25_corner_nav_t *navigation,
@@ -328,27 +331,38 @@ void E25CornerNav_Step(e25_corner_nav_t *navigation,
             break;
         }
 
+        /* Keep forward-creep rate gating hysteretic around wheel transients. */
+        if ((input->line_detected == 0u) ||
+            (pattern_valid == 0u) ||
+            (turn_progress_deg <
+             navigation->config.reacquire_creep_min_angle_deg) ||
+            (AbsFloat(normalized_line_position) >
+             navigation->config.reacquire_creep_max_abs_line_position) ||
+            (AbsFloat(input->gyro_z_dps) >=
+             navigation->config.reacquire_creep_stop_gyro_dps)) {
+            navigation->reacquire_creep_active = 0u;
+        } else if (AbsFloat(input->gyro_z_dps) <=
+                   navigation->config.reacquire_creep_max_gyro_dps) {
+            navigation->reacquire_creep_active = 1u;
+        }
         navigation->reacquire_linear_speed_mps =
-            ((input->line_detected != 0u) &&
-             (pattern_valid != 0u) &&
-             (turn_progress_deg >=
-              navigation->config.reacquire_creep_min_angle_deg) &&
-             (AbsFloat(input->gyro_z_dps) <=
-              navigation->config.reacquire_creep_max_gyro_dps) &&
-             (AbsFloat(normalized_line_position) <=
-              navigation->config.reacquire_creep_max_abs_line_position))
+            (navigation->reacquire_creep_active != 0u)
                 ? navigation->config.reacquire_creep_speed_mps
                 : 0.0f;
 
-        if ((centered != 0u) &&
-            (angle_acceptable != 0u) &&
-            (AbsFloat(input->gyro_z_dps) <=
-             navigation->config.reacquire_max_gyro_dps)) {
+        /* Capture the valid pose first; only then wait for gyro stability. */
+        if ((centered != 0u) && (angle_acceptable != 0u)) {
+            navigation->reacquire_linear_speed_mps = 0.0f;
+            navigation->reacquire_command_radps = 0.0f;
+            navigation->last_command_ms = input->now_ms;
+            if (AbsFloat(input->gyro_z_dps) >
+                navigation->config.reacquire_max_gyro_dps) {
+                navigation->line_candidate_active = 0u;
+                break;
+            }
             if (navigation->line_candidate_active == 0u) {
                 navigation->line_candidate_active = 1u;
                 navigation->line_candidate_since_ms = input->now_ms;
-                navigation->reacquire_command_radps = 0.0f;
-                navigation->last_command_ms = input->now_ms;
                 break;
             }
             if (WrapMath_ElapsedU32(input->now_ms,
@@ -356,14 +370,10 @@ void E25CornerNav_Step(e25_corner_nav_t *navigation,
                 navigation->config.reacquire_confirm_ms) {
                 SetState(navigation, E25_CORNER_NAV_TRACK, input->now_ms);
                 navigation->output.corner_completed_event = 1u;
-                break;
             }
-            navigation->reacquire_command_radps = 0.0f;
-            navigation->last_command_ms = input->now_ms;
             break;
-        } else {
-            navigation->line_candidate_active = 0u;
         }
+        navigation->line_candidate_active = 0u;
 
         target_command_radps =
             navigation->config.reacquire_angle_kp_radps_per_deg *
