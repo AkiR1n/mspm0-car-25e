@@ -90,7 +90,6 @@ static void HandleButton(const button_event_t *event, const app_state_snapshot_t
 }
 
 static void OnModeChanged(app_mode_t previous, app_mode_t next) {
-    LineController_Reset(ChassisSystem_GetLineController());
     YawController_Reset(ChassisSystem_GetYawController());
     if (next == APP_MODE_ESTOP) {
         SignalDriver_Emit(SIGNAL_EVENT_FAULT);
@@ -133,23 +132,23 @@ static float ClampFloat(float value, float minimum, float maximum)
     return value;
 }
 
+static float WrapAngleDeg(float angle_deg)
+{
+    while (angle_deg > 180.0f) {
+        angle_deg -= 360.0f;
+    }
+    while (angle_deg < -180.0f) {
+        angle_deg += 360.0f;
+    }
+    return angle_deg;
+}
+
 static void ApplyTuning(const car_tuning_t *tuning,
                         e25_mission_t *e25_mission)
 {
-    pid_config_t line_config;
-
     if ((CarTuning_IsValid(tuning) == 0u) || (e25_mission == NULL)) {
         return;
     }
-    line_config = CAR_LINE_PID_CONFIG;
-    line_config.kp = tuning->line_kp;
-    line_config.ki = tuning->line_ki;
-    line_config.kd = tuning->line_kd;
-    line_config.out_min = -tuning->line_max_w_radps;
-    line_config.out_max = tuning->line_max_w_radps;
-    LineController_SetPidConfig(ChassisSystem_GetLineController(),
-                                &line_config);
-    LineController_Reset(ChassisSystem_GetLineController());
     ChassisSystem_SetRightForwardScale(tuning->right_forward_scale);
     e25_mission->config.cruise_speed_mps = tuning->e25_cruise_speed_mps;
     E25Mission_Reset(e25_mission);
@@ -167,6 +166,8 @@ void AppTask(void *argument) {
     uint32_t last_e25_reset_sequence = 0u;
     uint32_t last_tuning_revision;
     car_tuning_t active_tuning;
+    float e25_route_yaw_origin_deg = 0.0f;
+    uint8_t e25_route_yaw_valid = 0u;
 
     (void)argument;
     E25Mission_Init(&e25_mission, &CAR_E25_MISSION_CONFIG);
@@ -190,6 +191,7 @@ void AppTask(void *argument) {
         button_event_t event;
         app_mode_t requested_mode;
         uint8_t entered_e25 = 0u;
+        uint8_t line_tracking_valid = 0u;
         const uint32_t now_ms =
             (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
 
@@ -197,6 +199,15 @@ void AppTask(void *argument) {
         Buttons_Update(CAR_APP_PERIOD_MS);
 #endif
         AppState_GetSnapshot(&state);
+#if CAR_ENABLE_LINE_SENSOR
+        line_tracking_valid =
+            ((state.sensors.line_detected != 0u) &&
+             (state.sensors.line_pattern_contiguous != 0u) &&
+             (state.sensors.line_active_count > 0u) &&
+             (state.sensors.line_active_count <= 4u))
+                ? 1u
+                : 0u;
+#endif
 #if CAR_ENABLE_BUTTONS
         while (Buttons_GetEvent(&event) != 0) {
             HandleButton(&event, &state);
@@ -244,6 +255,7 @@ void AppTask(void *argument) {
                 last_e25_navigation_state = e25_navigation.output.state;
                 AppState_PublishE25Navigation(&e25_navigation.output);
                 entered_e25 = 1u;
+                e25_route_yaw_valid = 0u;
             }
         }
 
@@ -277,6 +289,7 @@ void AppTask(void *argument) {
                 E25CornerNav_Reset(&e25_navigation);
                 last_e25_navigation_state = e25_navigation.output.state;
                 AppState_PublishE25Navigation(&e25_navigation.output);
+                e25_route_yaw_valid = 0u;
             }
         }
         if (request.e25_start_sequence != last_e25_start_sequence) {
@@ -293,6 +306,8 @@ void AppTask(void *argument) {
                 if (E25Mission_Start(&e25_mission,
                                      now_ms,
                                      distance_m) != 0u) {
+                    e25_route_yaw_origin_deg = state.imu.yaw_deg;
+                    e25_route_yaw_valid = 1u;
                     E25CornerNav_Reset(&e25_navigation);
                     last_e25_navigation_state =
                         e25_navigation.output.state;
@@ -318,18 +333,15 @@ void AppTask(void *argument) {
             break;
         case APP_MODE_LINE_FOLLOW:
 #if CAR_ENABLE_LINE_SENSOR
-            if (state.sensors.line_detected != 0u) {
-                float line_error =
-                    state.sensors.line_position_normalized;
-                float steer = LineController_Update(ChassisSystem_GetLineController(), line_error,
-                                                    state.sensors.line_bits,
-                                                    state.sensors.line_detected, dt_s);
-
-                command.enabled = 1u;
-                command.type = CHASSIS_COMMAND_TWIST;
-                command.v_mps = request.line_speed_mps;
-                command.w_radps = CAR_LINE_STEER_SIGN * steer;
-            }
+            command.enabled =
+                ((line_tracking_valid != 0u) &&
+                 (state.imu.ready != 0u) &&
+                 (state.imu.fault_flags == 0u))
+                    ? 1u
+                    : 0u;
+            command.type = CHASSIS_COMMAND_LINE;
+            command.v_mps = request.line_speed_mps;
+            command.line_segment_yaw_valid = 0u;
 #endif
             break;
         case APP_MODE_YAW_HOLD:
@@ -348,7 +360,7 @@ void AppTask(void *argument) {
             e25_mission_input_t input = {
                 .now_ms = now_ms,
                 .distance_m = distance_m,
-                .line_detected = state.sensors.line_detected,
+                .line_detected = line_tracking_valid,
                 .line_loss_allowed =
                     (e25_navigation.output.line_required == 0u) ? 1u : 0u,
                 .imu_healthy = ((state.imu.ready != 0u) &&
@@ -400,7 +412,6 @@ void AppTask(void *argument) {
                 E25CornerNav_Step(&e25_navigation, &navigation_input);
                 if (e25_navigation.output.state !=
                     last_e25_navigation_state) {
-                    LineController_Reset(ChassisSystem_GetLineController());
                     YawController_Reset(ChassisSystem_GetYawController());
                     last_e25_navigation_state =
                         e25_navigation.output.state;
@@ -426,21 +437,22 @@ void AppTask(void *argument) {
             if (e25_mission.output.drive_enabled != 0u) {
                 switch (e25_navigation.output.command) {
                 case E25_CORNER_NAV_COMMAND_LINE: {
-                    const float line_error =
-                        state.sensors.line_position_normalized;
-                    const float steer =
-                        LineController_Update(
-                            ChassisSystem_GetLineController(),
-                            line_error,
-                            state.sensors.line_bits,
-                            state.sensors.line_detected,
-                            dt_s);
-
-                    command.enabled = 1u;
-                    command.type = CHASSIS_COMMAND_TWIST;
+                    command.enabled =
+                        ((line_tracking_valid != 0u) &&
+                         (state.imu.ready != 0u) &&
+                         (state.imu.fault_flags == 0u))
+                            ? 1u
+                            : 0u;
+                    command.type = CHASSIS_COMMAND_LINE;
                     command.v_mps =
                         e25_mission.output.requested_speed_mps;
-                    command.w_radps = CAR_LINE_STEER_SIGN * steer;
+                    command.line_segment_yaw_deg =
+                        WrapAngleDeg(
+                            e25_route_yaw_origin_deg +
+                            90.0f *
+                                (float)e25_mission.output.total_vertices);
+                    command.line_segment_yaw_valid =
+                        e25_route_yaw_valid;
                     break;
                 }
                 case E25_CORNER_NAV_COMMAND_HEADING:

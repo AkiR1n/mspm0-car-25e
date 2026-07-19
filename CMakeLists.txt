@@ -73,6 +73,7 @@ set(CONTROL_SOURCES
     Control/wheel.c
     Control/chassis.c
     Control/line_controller.c
+    Control/lateral_controller.c
     Control/yaw_controller.c
     Control/bmi088_yaw_pipeline.c
     Control/xio_fusion_yaw.c

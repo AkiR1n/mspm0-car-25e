@@ -229,7 +229,10 @@ static void PrintTuning(void)
     AppState_GetTuning(&active, &requested);
     UartConsole_Printf(
         "tune revision=%lu requested=%lu line_kp=%.6f line_ki=%.6f "
-        "line_kd=%.6f line_max_w=%.6f right_fwd_scale=%.6f "
+        "line_kd=%.6f line_max_w=%.6f line_gyro_damping=%.6f "
+        "line_heading_kp=%.6f line_sensor_pitch_mm=%.6f "
+        "line_lookahead=%.6f line_max_heading_deg=%.6f "
+        "right_fwd_scale=%.6f "
         "e25_cruise=%.6f volatile=1\r\n",
         (unsigned long)active.revision,
         (unsigned long)requested.revision,
@@ -237,6 +240,11 @@ static void PrintTuning(void)
         (double)active.line_ki,
         (double)active.line_kd,
         (double)active.line_max_w_radps,
+        (double)active.line_gyro_damping,
+        (double)active.line_heading_kp,
+        (double)active.line_sensor_pitch_mm,
+        (double)active.line_lookahead_m,
+        (double)active.line_max_heading_deg,
         (double)active.right_forward_scale,
         (double)active.e25_cruise_speed_mps);
 }
@@ -266,7 +274,9 @@ static void HandleTuningSet(const char *text)
     if (CarTuning_FieldFromName(copy, &field) == 0u) {
         UartConsole_Printf(
             "error tune field line_kp|line_ki|line_kd|line_max_w|"
-            "right_fwd_scale|e25_cruise\r\n");
+            "line_gyro_damping|line_heading_kp|line_sensor_pitch_mm|"
+            "line_lookahead|line_max_heading_deg|right_fwd_scale|"
+            "e25_cruise\r\n");
         return;
     }
     if (AppState_IsTuningAllowed() == 0u) {
@@ -558,10 +568,28 @@ static void HandleCommand(char *line)
 
         AppState_GetSnapshot(&state);
         UartConsole_Printf(
-            "line bits=0x%02X detected=%u position=%d\r\n",
+            "line bits=0x%02X detected=%u position=%d active=%u span=%u "
+            "contiguous=%u lateral_valid=%u confidence=%.3f "
+            "front_mm=%.2f compensated_mm=%.2f segment=%.2f "
+            "heading_offset=%.2f target=%.2f yaw_error=%.2f "
+            "rate_target=%.2f rate_error=%.2f w=%.3f\r\n",
             (unsigned)state.sensors.line_bits,
             (unsigned)state.sensors.line_detected,
-            (int)state.sensors.line_position);
+            (int)state.sensors.line_position,
+            (unsigned)state.sensors.line_active_count,
+            (unsigned)state.sensors.line_span_pitches,
+            (unsigned)state.sensors.line_pattern_contiguous,
+            (unsigned)state.lateral.valid,
+            (double)state.lateral.line_confidence,
+            (double)(state.lateral.front_offset_m * 1000.0f),
+            (double)(state.lateral.compensated_offset_m * 1000.0f),
+            (double)state.lateral.segment_yaw_deg,
+            (double)state.lateral.heading_offset_deg,
+            (double)state.lateral.target_yaw_deg,
+            (double)state.lateral.yaw_error_deg,
+            (double)state.lateral.yaw_rate_target_dps,
+            (double)state.lateral.yaw_rate_error_dps,
+            (double)state.lateral.command_w_radps);
     } else if (strcmp(line, "buttons") == 0) {
         app_state_snapshot_t state;
 

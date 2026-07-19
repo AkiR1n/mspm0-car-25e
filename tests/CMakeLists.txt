@@ -11,6 +11,7 @@ add_executable(control_tests
     ../Control/line_observation.c
     ../Control/pid.c
     ../Control/line_controller.c
+    ../Control/lateral_controller.c
     ../Control/yaw_controller.c
 )
 target_include_directories(control_tests PRIVATE ../Control)

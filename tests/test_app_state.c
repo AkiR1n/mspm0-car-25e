@@ -61,6 +61,11 @@ static void TestTuningRequestAndPublish(void) {
         .line_ki = 0.0f,
         .line_kd = 0.002f,
         .line_max_w_radps = 0.8f,
+        .line_gyro_damping = 0.55f,
+        .line_heading_kp = 0.8f,
+        .line_sensor_pitch_mm = 10.0f,
+        .line_lookahead_m = 0.09f,
+        .line_max_heading_deg = 14.0f,
         .right_forward_scale = 0.975f,
         .e25_cruise_speed_mps = 0.12f,
     };

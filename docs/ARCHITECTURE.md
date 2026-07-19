@@ -29,9 +29,9 @@ between tasks; readers receive a critical-section-protected snapshot.
 | Task | Priority | Trigger/period | Responsibility |
 | --- | ---: | --- | --- |
 | IMU | 6 | BMI088 DRDY, 400 Hz | Read sample, timestamp, bias and yaw pipeline |
-| Control | 5 | 10 ms | Enforce safety, clamp commands, run wheel loops |
+| Control | 5 | 10 ms | Enforce safety, run lateral/yaw-rate and wheel loops |
 | Sensor | 4 | 10 ms | Publish encoders, line array and buttons |
-| App | 3 | 20 ms | State machine, buttons, line/yaw command generation |
+| App | 3 | 20 ms | State machine, buttons and route/segment references |
 | Console | 2 | 10 ms | Parse UART0/UART1 commands and diagnostics |
 | Signal | 1 | 10 ms | Non-blocking LED/buzzer patterns |
 | Display | 1 | 100 ms | Update only changed OLED rows |
@@ -45,7 +45,8 @@ consumer. TIMA1 is the 10 ms encoder sampling clock; TIMG0 is a free-running
 - `BOOT`: initialization only; no motor command.
 - `IDLE`: normal stopped state.
 - `MANUAL`: timed `twist` or wheel-speed commands.
-- `LINE`: low-speed line following; lost line means stopped command.
+- `LINE`: explicit-speed line following; invalid line or IMU means stopped
+  command.
 - `YAW`: zero-linear-speed yaw target control; requires healthy IMU.
 - `E25`: explicitly armed 1-5 lap mission with an OUT1-OUT3-triggered,
   IMU-referenced counter-clockwise corner maneuver, completed-turn counting,
@@ -59,6 +60,17 @@ one place.
 The E25 route and corner detector remain pure control modules called by the
 application task. See `docs/E25_SOFTWARE_DESIGN.md`; its physical thresholds
 remain pending route validation.
+
+## Lateral Control
+
+The ordinary and E25 straight-line path uses a host-testable 100 Hz controller
+instead of adding independent PID, fixed-heading and gyro terms. Seven digital
+samples form a physical lateral observation, the 70 mm sensor geometry predicts
+the developing error, the route layer supplies a segment Yaw reference, and
+BMI088 gyro Z closes the inner yaw-rate loop. E25 segments use the mission start
+Yaw plus `90 degrees * completed vertices`; an imperfect corner therefore does
+not redefine every later side. See `docs/LATERAL_CONTROLLER.md` for equations,
+defaults, telemetry and the offline model boundary.
 
 ## BMI088 Pipeline
 

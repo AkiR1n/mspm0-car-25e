@@ -493,3 +493,48 @@ therefore statically accepted on the real MCU. The volatile candidates retained
 for the next bounded tracking test are `line_kp=0.40`, `line_ki=0`,
 `line_kd=0.0004`, `line_max_w=0.80 rad/s`, right-forward scale `0.975`, and E25
 cruise `0.12 m/s`; their dynamic line response is not yet accepted.
+
+## 2026-07-20 BMI088 lateral-controller software candidate
+
+Branch `feature/imu-lateral-controller` replaces the ordinary additive line
+PID, fixed-heading correction and gyro damping path with one 100 Hz cascaded
+lateral/Yaw-rate controller. The application publishes either a captured
+ordinary-line reference or the E25 mission origin plus 90 degrees per completed
+vertex. The control task combines seven-point physical offset, the measured
+70 mm sensor geometry, BMI088 Yaw and gyro Z, then sends one slew-limited
+angular command through the existing wheel-speed loops. Invalid line quality or
+IMU state stops immediately, and command transitions reset all controller
+memory.
+
+The diagnostic payload is now 188 bytes (within a 192-byte envelope) and adds
+five active tuning values plus front/predicted offset, segment/target/actual
+Yaw relationship, target/actual yaw rate, confidence and final angular command.
+The control center remains compatible with 100/128/132/136-byte firmware.
+
+The first-hardware candidate is lateral gain `1.40`, lookahead `0.075 m`,
+maximum heading offset `18 degrees`, heading gain `6.5 1/s`, yaw-rate feedback
+`1.25`, maximum angular command `1.30 rad/s`, command slew `20 rad/s^2`, line
+filter `50 ms` and gyro filter `12 ms`. The adjacent sensor-center pitch remains
+an explicit `10 mm` assumption.
+
+Five existing `0.45 m/s` offset logs were refit with centered unwrapped-Yaw
+rate, discrete first-order transitions, current-sample command alignment and
+MAD rejection. The per-log time constants span `0.169..0.298 s`; the combined
+model is `tau=0.265 s`, `gain=1.500`, `bias=-0.119 rad/s`. All per-log and
+combined OUT1/OUT1.5/OUT6.5/OUT7 replays retain the line, avoid the opposite
+outer sensor and stably enter center by `0.239 m`. The broader firmware model
+regression remains below about `0.261 m`. A +/-10% sensor-pitch and +/-5 mm
+forward-distance sensitivity sweep has two quantized `0.333 m` cases out of
+216, so physical pitch measurement is required before dynamic acceptance.
+
+After the final dead-path cleanup, the ordinary host suite and the combined
+Address/Undefined Behavior Sanitizer suite both pass 4/4. The Debug firmware
+links at 101,488 bytes Flash and 22,032 bytes SRAM, the control center passes
+46/46 tests, and the TypeScript/Vite production build succeeds. Re-running the
+five-log report produces 24/24 passing recovery cases with a maximum stable
+entry distance of `0.2385 m`.
+
+This section records software/model evidence only: no image from this branch
+has been flashed, and no vehicle movement has occurred. The first physical run
+must follow `LATERAL_CONTROLLER.md` and retain the existing per-movement safety
+confirmation rule.

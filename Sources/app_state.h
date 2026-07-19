@@ -8,6 +8,7 @@
 #include "chassis.h"
 #include "e25_mission.h"
 #include "e25_corner_nav.h"
+#include "lateral_controller.h"
 
 typedef enum {
     APP_MODE_BOOT = 0,
@@ -22,6 +23,7 @@ typedef enum {
 typedef enum {
     CHASSIS_COMMAND_TWIST = 0,
     CHASSIS_COMMAND_WHEELS,
+    CHASSIS_COMMAND_LINE,
 } chassis_command_type_t;
 
 typedef struct {
@@ -49,6 +51,8 @@ typedef struct {
     float w_radps;
     float left_mps;
     float right_mps;
+    float line_segment_yaw_deg;
+    uint8_t line_segment_yaw_valid;
     uint32_t updated_ms;
 } chassis_command_t;
 
@@ -76,6 +80,7 @@ typedef struct {
     car_sensor_snapshot_t sensors;
     bmi088_yaw_output_t imu;
     chassis_debug_t control;
+    lateral_controller_output_t lateral;
     e25_mission_output_t e25;
     e25_corner_nav_output_t e25_navigation;
     car_tuning_t tuning;
@@ -105,6 +110,8 @@ void AppState_GetCommand(chassis_command_t *command);
 void AppState_PublishSensors(const car_sensor_snapshot_t *sensors);
 void AppState_PublishImu(const bmi088_yaw_output_t *imu);
 void AppState_PublishControl(const chassis_debug_t *control, uint8_t stopped);
+void AppState_PublishLateral(
+    const lateral_controller_output_t *lateral);
 void AppState_PublishE25(const e25_mission_output_t *output);
 void AppState_PublishE25Navigation(const e25_corner_nav_output_t *output);
 void AppState_PublishTuning(const car_tuning_t *tuning);

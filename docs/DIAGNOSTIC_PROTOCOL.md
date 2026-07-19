@@ -46,8 +46,9 @@ acknowledgement and sends `stop` on lease loss.
 
 ## Car Telemetry Payload
 
-Message type `16`, fixed 128-byte payload. Control-center decoders retain
-read-only compatibility with the earlier 100-byte layout:
+Message type `16`, fixed 188-byte payload. The protocol envelope permits up to
+192 payload bytes. Control-center decoders retain read-only compatibility with
+the earlier 100-, 128-, 132- and 136-byte layouts:
 
 | Offset | Type | Meaning |
 | ---: | --- | --- |
@@ -62,11 +63,22 @@ read-only compatibility with the earlier 100-byte layout:
 | 60..80 | `f32` | wheel targets, measured speeds and duties |
 | 84,88 | `f32` | yaw degrees and gyro Z degrees/s |
 | 92,96 | `f32` | E25 phase and requested speed |
-| 100,104,108 | `f32` | active line PID Kp, Ki and Kd |
+| 100,104,108 | `f32` | lateral gain plus legacy line Ki/Kd compatibility values |
 | 112 | `f32` | active line-controller maximum angular output in rad/s |
 | 116 | `f32` | active right-wheel forward target scale |
 | 120 | `f32` | active E25 cruise speed in m/s |
 | 124 | `u32` | active volatile-tuning revision |
+| 128 | `f32` | yaw-rate feedback gain (`line_gyro_damping`) |
+| 132 | `f32` | heading-error gain in 1/s |
+| 136 | `f32` | assumed physical sensor pitch in mm |
+| 140 | `f32` | lateral lookahead in m |
+| 144 | `f32` | maximum heading offset in degrees |
+| 148,152 | `f32` | filtered front-array and predicted lateral offsets in m |
+| 156 | `f32` | active E25 side/ordinary-line Yaw reference in degrees |
+| 160,164,168 | `f32` | heading offset, target Yaw and Yaw error in degrees |
+| 172,176 | `f32` | target yaw rate and yaw-rate error in degrees/s |
+| 180 | `f32` | line-observation confidence in `0..1` |
+| 184 | `f32` | final slew-limited angular command in rad/s |
 
 The frame sequence detects drops. Device time aligns samples from one MCU;
 the control center also records host receive time for cross-device plots.

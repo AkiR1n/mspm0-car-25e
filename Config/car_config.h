@@ -8,6 +8,7 @@
 #include "e25_corner_nav.h"
 #include "e25_mission.h"
 #include "line_controller.h"
+#include "lateral_controller.h"
 #include "line_sensor.h"
 #include "motor_drv.h"
 #include "wheel.h"
@@ -17,13 +18,20 @@
 #define CAR_WHEEL_OUTER_WIDTH_M 0.140f
 /* Distance between the left/right wheel center planes used by kinematics. */
 #define CAR_WHEEL_BASE_M 0.120f
-#define CAR_MAX_LINEAR_SPEED_MPS 0.35f
+#define CAR_MAX_LINEAR_SPEED_MPS 1.00f
+/* Hard per-wheel safety ceiling. Differential steering scales both targets
+ * proportionally whenever either wheel would exceed it. */
+#define CAR_MAX_WHEEL_SPEED_MPS 1.00f
 #define CAR_MAX_ANGULAR_SPEED_RADPS 3.50f
 #define CAR_LINE_DEFAULT_SPEED_MPS 0.05f
 #define CAR_LINE_MIN_SPEED_MPS 0.05f
-#define CAR_LINE_MAX_SPEED_MPS 0.15f
+#define CAR_LINE_MAX_SPEED_MPS 1.00f
 #define CAR_LINE_SEARCH_SPEED_MPS 0.08f
-#define CAR_LINE_STEER_SIGN (-1.0f)
+#define CAR_LINE_GYRO_DAMPING_DEFAULT 1.25f
+#define CAR_LINE_HEADING_KP_DEFAULT 6.5f
+#define CAR_LINE_SENSOR_PITCH_MM_DEFAULT 10.0f
+#define CAR_LINE_LOOKAHEAD_M_DEFAULT 0.075f
+#define CAR_LINE_MAX_HEADING_DEG_DEFAULT 18.0f
 #define CAR_YAW_HOLD_SPEED_MPS 0.15f
 #define CAR_LEFT_FORWARD_TARGET_SCALE 1.00f
 #define CAR_RIGHT_FORWARD_TARGET_SCALE 0.975f
@@ -37,6 +45,7 @@ extern const encoder_cfg_t CAR_RIGHT_ENCODER_CONFIG;
 extern const wheel_cfg_t CAR_LEFT_WHEEL_CONFIG;
 extern const wheel_cfg_t CAR_RIGHT_WHEEL_CONFIG;
 extern const pid_config_t CAR_LINE_PID_CONFIG;
+extern const lateral_controller_config_t CAR_LATERAL_CONTROLLER_CONFIG;
 extern const line_sensor_config_t CAR_LINE_SENSOR_CONFIG;
 extern const pid_config_t CAR_YAW_PID_CONFIG;
 extern const bmi088_imu_config_t CAR_BMI088_CONFIG;

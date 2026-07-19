@@ -8,6 +8,11 @@ typedef enum {
     CAR_TUNING_FIELD_LINE_KI,
     CAR_TUNING_FIELD_LINE_KD,
     CAR_TUNING_FIELD_LINE_MAX_W,
+    CAR_TUNING_FIELD_LINE_GYRO_DAMPING,
+    CAR_TUNING_FIELD_LINE_HEADING_KP,
+    CAR_TUNING_FIELD_LINE_SENSOR_PITCH_MM,
+    CAR_TUNING_FIELD_LINE_LOOKAHEAD,
+    CAR_TUNING_FIELD_LINE_MAX_HEADING_DEG,
     CAR_TUNING_FIELD_RIGHT_FWD_SCALE,
     CAR_TUNING_FIELD_E25_CRUISE,
     CAR_TUNING_FIELD_COUNT,
@@ -18,6 +23,11 @@ typedef struct {
     float line_ki;
     float line_kd;
     float line_max_w_radps;
+    float line_gyro_damping;
+    float line_heading_kp;
+    float line_sensor_pitch_mm;
+    float line_lookahead_m;
+    float line_max_heading_deg;
     float right_forward_scale;
     float e25_cruise_speed_mps;
     uint32_t revision;

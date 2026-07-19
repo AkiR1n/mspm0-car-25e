@@ -207,6 +207,16 @@ void AppState_PublishControl(const chassis_debug_t *control, uint8_t stopped) {
     Unlock();
 }
 
+void AppState_PublishLateral(
+    const lateral_controller_output_t *lateral) {
+    if (lateral == NULL) {
+        return;
+    }
+    Lock();
+    s_state.lateral = *lateral;
+    Unlock();
+}
+
 void AppState_PublishE25(const e25_mission_output_t *output) {
     if (output == NULL) {
         return;

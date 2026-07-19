@@ -63,16 +63,34 @@ const wheel_cfg_t CAR_RIGHT_WHEEL_CONFIG = {
 };
 
 const pid_config_t CAR_LINE_PID_CONFIG = {
-    .kp = 0.067f,
+    .kp = 1.40f,
     .ki = 0.0f,
-    .kd = 0.0004f,
-    .out_min = -2.6f,
-    .out_max = 2.6f,
+    .kd = 0.0f,
+    .out_min = -1.30f,
+    .out_max = 1.30f,
     .integral_min = -2.0f,
     .integral_max = 2.0f,
     .d_filter_alpha = 0.92f,
     .anti_windup_enable = 1u,
     .mode = PID_MODE_POSITIONAL,
+};
+
+const lateral_controller_config_t CAR_LATERAL_CONTROLLER_CONFIG = {
+    .sensor_pitch_m = CAR_LINE_SENSOR_PITCH_MM_DEFAULT / 1000.0f,
+    .sensor_forward_offset_m = 0.070f,
+    .reference_speed_mps = 0.45f,
+    .minimum_lookahead_m = 0.060f,
+    .lookahead_m = CAR_LINE_LOOKAHEAD_M_DEFAULT,
+    .maximum_heading_offset_deg =
+        CAR_LINE_MAX_HEADING_DEG_DEFAULT,
+    .lateral_gain = 1.40f,
+    .heading_kp = CAR_LINE_HEADING_KP_DEFAULT,
+    .yaw_rate_kp = CAR_LINE_GYRO_DAMPING_DEFAULT,
+    .maximum_angular_speed_radps = 1.30f,
+    .command_slew_rate_radps2 = 20.0f,
+    .line_filter_time_constant_s = 0.050f,
+    .gyro_filter_time_constant_s = 0.012f,
+    .maximum_active_sensors = 4u,
 };
 
 const line_sensor_config_t CAR_LINE_SENSOR_CONFIG = {
@@ -173,6 +191,11 @@ void CarConfig_GetDefaultTuning(car_tuning_t *tuning)
         .line_ki = CAR_LINE_PID_CONFIG.ki,
         .line_kd = CAR_LINE_PID_CONFIG.kd,
         .line_max_w_radps = CAR_LINE_PID_CONFIG.out_max,
+        .line_gyro_damping = CAR_LINE_GYRO_DAMPING_DEFAULT,
+        .line_heading_kp = CAR_LINE_HEADING_KP_DEFAULT,
+        .line_sensor_pitch_mm = CAR_LINE_SENSOR_PITCH_MM_DEFAULT,
+        .line_lookahead_m = CAR_LINE_LOOKAHEAD_M_DEFAULT,
+        .line_max_heading_deg = CAR_LINE_MAX_HEADING_DEG_DEFAULT,
         .right_forward_scale = CAR_RIGHT_FORWARD_TARGET_SCALE,
         .e25_cruise_speed_mps = CAR_E25_MISSION_CONFIG.cruise_speed_mps,
         .revision = 0u,

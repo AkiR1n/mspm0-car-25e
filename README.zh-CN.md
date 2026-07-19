@@ -12,7 +12,7 @@
 
 - FreeRTOS 多任务框架和集中任务参数
 - 双电机方向、PWM、正交编码器和轮速闭环
-- 差速底盘速度解算、PID、循迹和航向控制器
+- 差速底盘速度解算、轮速 PID、七点观测和 100 Hz BMI088 横向/横摆控制器
 - 七路数字循迹传感器
 - Bosch BMI08x SensorAPI 驱动的 BMI088 SPI 后端
 - 400 Hz 陀螺仪 DRDY 中断和 1 MHz 硬件时间戳
@@ -30,8 +30,9 @@
 - `ESTOP` 会锁存，只有串口 `clear` 可以清除。
 - `twist` 和 `motor` 手动命令 250 ms 未刷新会自动停车。
 - BMI088 未 ready 或存在 fault 时，yaw 模式不输出电机命令。
-- 循迹模式丢线立即停车。
-- 普通循迹默认 `0.05 m/s`，运行时只接受 `0.05～0.15 m/s`。
+- 循迹模式丢线、灰度图样异常或 BMI088 异常时立即停车。
+- 普通循迹默认 `0.05 m/s`，显式运行范围为 `0.05～1.00 m/s`；高速仍只能在
+  有界安全场地执行。
 - 控制任务统一进行线速度和角速度限幅。
 
 首次电机测试必须抬起车轮。仓库中的电机方向、编码器方向、PID 和前馈
@@ -77,7 +78,7 @@ clear                        清除急停并回到 IDLE
 twist,<m/s>,<rad/s>          带超时的底盘速度命令
 motor,<左轮m/s>,<右轮m/s>    带超时的左右轮速命令
 mode,line                    进入循迹模式
-line,start,<0.05..0.15m/s>   设置速度并原子进入循迹模式
+line,start,<0.05..1.00m/s>   设置速度并原子进入循迹模式
 yaw,<角度>                   IMU ready 后执行航向保持
 imu / bmi088 / encoder / line IMU 状态、BMI088 原始值和传感器诊断
 buttons                      当前按键掩码和最后一次短按/长按事件
@@ -92,6 +93,13 @@ taskstat / uartstat / config 运行状态和配置
 
 `motor` 参数是轮速，不是裸 PWM 占空比。
 
+运行时调参只在 `IDLE`、无有效运动命令且双轮实测速度均低于 `0.01 m/s`
+时接受。新控制器使用 `line_kp`（横向增益）、`line_max_w`、
+`line_gyro_damping`、`line_heading_kp`、`line_sensor_pitch_mm`、
+`line_lookahead` 和 `line_max_heading_deg`；另有 `right_fwd_scale` 与
+`e25_cruise`。`line_ki`、`line_kd` 仅为旧 PID 协议兼容字段，不再参与新闭环。
+所有修改只驻留 RAM，复位恢复编译默认值。
+
 VS Code 已提供 `cmsis-dap-info`、`flash-cmsis-dap`、`reset-cmsis-dap`、
 `serial-cmsis-dap` 和 `imu-static-check-cmsis-dap` 任务。运行识别、刷写或
 复位任务前，需要先终止无线串口任务。
@@ -99,6 +107,7 @@ VS Code 已提供 `cmsis-dap-info`、`flash-cmsis-dap`、`reset-cmsis-dap`、
 ## 文档
 
 - [系统架构](docs/ARCHITECTURE.md)
+- [BMI088 横向控制器](docs/LATERAL_CONTROLLER.md)
 - [E25 任务状态机设计](docs/E25_SOFTWARE_DESIGN.md)
 - [PC/Radxa 诊断遥测协议](docs/DIAGNOSTIC_PROTOCOL.md)
 - [GPIO 对照表](docs/GPIO_MAP.md)

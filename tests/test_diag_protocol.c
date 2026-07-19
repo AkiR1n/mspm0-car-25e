@@ -105,9 +105,24 @@ static void TestCarTelemetryLayout(void)
     state.tuning.line_ki = 0.01f;
     state.tuning.line_kd = 0.002f;
     state.tuning.line_max_w_radps = 0.8f;
+    state.tuning.line_gyro_damping = 0.55f;
+    state.tuning.line_heading_kp = 0.8f;
+    state.tuning.line_sensor_pitch_mm = 10.0f;
+    state.tuning.line_lookahead_m = 0.09f;
+    state.tuning.line_max_heading_deg = 14.0f;
     state.tuning.right_forward_scale = 0.975f;
     state.tuning.e25_cruise_speed_mps = 0.12f;
     state.tuning.revision = 42u;
+    state.lateral.front_offset_m = 0.025f;
+    state.lateral.compensated_offset_m = 0.012f;
+    state.lateral.segment_yaw_deg = 90.0f;
+    state.lateral.heading_offset_deg = 7.5f;
+    state.lateral.target_yaw_deg = 97.5f;
+    state.lateral.yaw_error_deg = 3.25f;
+    state.lateral.yaw_rate_target_dps = 26.0f;
+    state.lateral.yaw_rate_error_dps = 4.5f;
+    state.lateral.line_confidence = 0.8f;
+    state.lateral.command_w_radps = 0.42f;
 
     assert(CarDiagTelemetry_Encode(&state, payload, sizeof(payload)) ==
            CAR_DIAG_TELEMETRY_PAYLOAD_SIZE);
@@ -129,6 +144,21 @@ static void TestCarTelemetryLayout(void)
     assert(fabsf(ReadFloat(&payload[116]) - 0.975f) < 1e-6f);
     assert(fabsf(ReadFloat(&payload[120]) - 0.12f) < 1e-6f);
     assert(ReadU32(&payload[124]) == 42u);
+    assert(fabsf(ReadFloat(&payload[128]) - 0.55f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[132]) - 0.8f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[136]) - 10.0f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[140]) - 0.09f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[144]) - 14.0f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[148]) - 0.025f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[152]) - 0.012f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[156]) - 90.0f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[160]) - 7.5f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[164]) - 97.5f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[168]) - 3.25f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[172]) - 26.0f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[176]) - 4.5f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[180]) - 0.8f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[184]) - 0.42f) < 1e-6f);
 }
 
 int main(void)

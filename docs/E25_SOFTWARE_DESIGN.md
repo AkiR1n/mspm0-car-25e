@@ -106,6 +106,19 @@ integer sensor index. This is a spatially interpolated digital observation, not
 an analog measurement; the physical pitch can replace the normalized coordinate
 table later without changing the navigation interface.
 
+## BMI088 Straight-Segment Controller
+
+Normal tracking and E25 `TRACK` now publish a dedicated line command to the
+100 Hz control task. The seven-point physical offset generates a bounded target
+Yaw, and BMI088 gyro Z closes an inner yaw-rate loop before wheel-speed control.
+For ordinary line mode the reference is captured on entry. E25 instead captures
+one mission-origin Yaw and commands `origin + 90 degrees * total_vertices`, so
+corner error cannot accumulate by redefining the next side. Invalid or
+non-contiguous line patterns and an unhealthy IMU stop the chassis immediately.
+
+The full equations, defaults, offline fitted envelope and prepared hardware
+acceptance are in `LATERAL_CONTROLLER.md`.
+
 ## Progress Phase
 
 `phase` is normalized to `0..1`. Each completed corner contributes one quarter
@@ -139,23 +152,31 @@ rebuilding or reflashing:
 
 ```text
 tune
-tune,set,line_kp,0.400000
+tune,set,line_kp,1.400000
 tune,set,line_ki,0.000000
-tune,set,line_kd,0.000400
-tune,set,line_max_w,0.800000
+tune,set,line_kd,0.000000
+tune,set,line_max_w,1.300000
+tune,set,line_gyro_damping,1.250000
+tune,set,line_heading_kp,6.500000
+tune,set,line_sensor_pitch_mm,10.000000
+tune,set,line_lookahead,0.075000
+tune,set,line_max_heading_deg,18.000000
 tune,set,right_fwd_scale,0.975000
 tune,set,e25_cruise,0.120000
 tune,defaults
 ```
 
-The accepted ranges are respectively `0..3`, `0..1`, `0..0.2`,
-`0.05..2.6 rad/s`, `0.85..1.10`, and `0.05..0.15 m/s`. A change is rejected
-unless the application is in `IDLE`, command output is disabled and both wheel
-speeds are below `0.01 m/s`. It is queued through the thread-safe application
-state, applied by the application task, and acknowledged by an incremented
-revision plus the active values in diagnostic telemetry. Values are volatile;
-only parameters accepted by repeated physical tests are copied into the
-compiled defaults.
+The new active fields respectively control lateral gain, maximum angular
+command, yaw-rate feedback, heading gain, assumed physical sensor pitch,
+lookahead and maximum heading offset. `line_ki` and `line_kd` remain accepted
+only for compatibility with older hosts and no longer affect tracking. E25
+cruise accepts `0.05..1.00 m/s`; the ordinary explicit line command has the same
+firmware range. A change is rejected unless the application is in `IDLE`,
+command output is disabled and both wheel speeds are below `0.01 m/s`. It is
+queued through the thread-safe application state, applied by the control/app
+tasks as appropriate, and acknowledged by an incremented revision plus active
+values in diagnostic telemetry. Values are volatile; only parameters accepted
+by repeated physical tests are copied into compiled defaults.
 
 ## Calibration Boundary
 

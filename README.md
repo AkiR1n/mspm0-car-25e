@@ -16,7 +16,8 @@ baseline; this repository is the problem-specific derivative.
 
 - FreeRTOS task framework with explicit priorities and periods
 - Motor direction/PWM and quadrature encoder drivers
-- Differential-drive chassis, wheel PID, line and yaw controllers
+- Differential-drive chassis, wheel PID, line observation and 100 Hz
+  BMI088-assisted lateral/yaw-rate controller
 - Seven-channel digital line sensor driver
 - BMI088 SPI driver based on Bosch BMI08x SensorAPI
 - 400 Hz gyro DRDY acquisition with a 1 MHz MCU timestamp
@@ -35,7 +36,9 @@ cannot contend for MISO.
 - `ESTOP` is latched until the `clear` console command is received.
 - Manual wheel/twist commands expire after 250 ms unless refreshed.
 - Yaw control produces no motor command until BMI088 is ready and fault-free.
-- Line-follow mode stops when no line is detected.
+- Line-follow mode stops when the line observation or BMI088 is invalid.
+- Ordinary line following defaults to `0.05 m/s`; the explicit runtime range
+  is `0.05..1.00 m/s` and high-speed tests still require a bounded course.
 - All velocity commands are clamped in the control task.
 
 Do the first motor test with the chassis lifted. The checked-in PID, motor
@@ -100,11 +103,15 @@ taskstat / uartstat / config Runtime diagnostics
 `motor` accepts wheel speed in metres per second, not raw PWM duty.
 
 Runtime tuning is accepted only in `IDLE`, with no active command and both
-measured wheel speeds below `0.01 m/s`. The first fields are `line_kp`,
-`line_ki`, `line_kd`, `line_max_w`, `right_fwd_scale` and `e25_cruise`.
-Changes are deliberately volatile; reset restores the checked-in defaults.
-The active values and revision are also returned in machine telemetry so a
-host can wait for application rather than trusting the UART write alone.
+measured wheel speeds below `0.01 m/s`. The active lateral fields are
+`line_kp` (lateral gain), `line_max_w`, `line_gyro_damping`,
+`line_heading_kp`, `line_sensor_pitch_mm`, `line_lookahead` and
+`line_max_heading_deg`; wheel trim and E25 cruise remain
+`right_fwd_scale` and `e25_cruise`. `line_ki` and `line_kd` are retained only
+for protocol compatibility with the former line PID and do not affect the new
+controller. Changes are deliberately volatile; reset restores the checked-in
+defaults. The active values and revision are returned in machine telemetry so
+a host can wait for application rather than trusting the UART write alone.
 
 VS Code includes `cmsis-dap-info`, `flash-cmsis-dap`, `reset-cmsis-dap`,
 `serial-cmsis-dap` and `imu-static-check-cmsis-dap` tasks for the tested Horco
@@ -113,6 +120,7 @@ wireless probe. Close the serial task before starting a debug or flash task.
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [BMI088 lateral controller](docs/LATERAL_CONTROLLER.md)
 - [E25 mission design](docs/E25_SOFTWARE_DESIGN.md)
 - [PC/Radxa diagnostic protocol](docs/DIAGNOSTIC_PROTOCOL.md)
 - [GPIO map](docs/GPIO_MAP.md)

@@ -25,6 +25,7 @@ static wheel_t s_right_wheel;
 static chassis_t s_chassis;
 static line_sensor_t s_line_sensor;
 static line_controller_t s_line_controller;
+static lateral_controller_t s_lateral_controller;
 static yaw_controller_t s_yaw_controller;
 static float s_right_forward_scale = CAR_RIGHT_FORWARD_TARGET_SCALE;
 
@@ -69,6 +70,8 @@ void ChassisSystem_Init(void) {
     Wheel_Init(&s_right_wheel, &s_right_motor, &s_right_encoder, &CAR_RIGHT_WHEEL_CONFIG);
     Chassis_Init(&s_chassis, &s_left_wheel, &s_right_wheel, CAR_WHEEL_BASE_M);
     LineController_Init(&s_line_controller, &CAR_LINE_PID_CONFIG);
+    LateralController_Init(&s_lateral_controller,
+                           &CAR_LATERAL_CONTROLLER_CONFIG);
     YawController_Init(&s_yaw_controller, &CAR_YAW_PID_CONFIG, 0.0005f);
 
     Chassis_Stop(&s_chassis);
@@ -111,7 +114,7 @@ void ChassisSystem_SetTwist(float v_mps, float w_radps) {
     Chassis_SetTwistLimited(&s_chassis,
                             v_mps,
                             w_radps,
-                            CAR_MAX_LINEAR_SPEED_MPS);
+                            CAR_MAX_WHEEL_SPEED_MPS);
     SetTrimmedWheelSpeeds(Wheel_GetTargetSpeed(&s_left_wheel),
                           Wheel_GetTargetSpeed(&s_right_wheel));
 }
@@ -142,5 +145,10 @@ void ChassisSystem_Stop(chassis_debug_t *debug) {
 }
 
 line_controller_t *ChassisSystem_GetLineController(void) { return &s_line_controller; }
+
+lateral_controller_t *ChassisSystem_GetLateralController(void)
+{
+    return &s_lateral_controller;
+}
 
 yaw_controller_t *ChassisSystem_GetYawController(void) { return &s_yaw_controller; }
