@@ -55,10 +55,42 @@ static void TestLineSpeedRequest(void) {
     assert(request.line_speed_mps == 0.05f);
 }
 
+static void TestTuningRequestAndPublish(void) {
+    car_tuning_t tuning = {
+        .line_kp = 0.4f,
+        .line_ki = 0.0f,
+        .line_kd = 0.002f,
+        .line_max_w_radps = 0.8f,
+        .right_forward_scale = 0.975f,
+        .e25_cruise_speed_mps = 0.12f,
+    };
+    app_request_t request;
+    app_state_snapshot_t state;
+
+    AppState_Init();
+    assert(AppState_RequestTuning(&tuning) == 1u);
+    AppState_GetRequest(&request);
+    assert(request.tuning.revision == 1u);
+    assert(request.tuning.line_kp == 0.4f);
+    tuning.line_kp = 0.6f;
+    assert(AppState_RequestTuning(&tuning) == 2u);
+    AppState_GetRequest(&request);
+    AppState_PublishTuning(&request.tuning);
+    AppState_GetSnapshot(&state);
+    assert(state.tuning.revision == 2u);
+    assert(state.tuning.line_kp == 0.6f);
+
+    tuning.line_kp = 4.0f;
+    assert(AppState_RequestTuning(&tuning) == 0u);
+    AppState_GetRequest(&request);
+    assert(request.tuning.revision == 2u);
+}
+
 int main(void) {
     TestEstopClearDiscardsQueuedMode();
     TestEstopRejectsQueuedE25Start();
     TestLineSpeedRequest();
+    TestTuningRequestAndPublish();
     puts("app state tests passed");
     return 0;
 }

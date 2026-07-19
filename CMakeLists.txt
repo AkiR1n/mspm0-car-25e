@@ -62,6 +62,7 @@ set(DEVICE_SOURCES
 )
 
 set(CONTROL_SOURCES
+    Control/car_tuning.c
     Control/wrap_math.c
     Control/chassis_kinematics.c
     Control/e25_mission.c

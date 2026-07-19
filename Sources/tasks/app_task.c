@@ -133,6 +133,28 @@ static float ClampFloat(float value, float minimum, float maximum)
     return value;
 }
 
+static void ApplyTuning(const car_tuning_t *tuning,
+                        e25_mission_t *e25_mission)
+{
+    pid_config_t line_config;
+
+    if ((CarTuning_IsValid(tuning) == 0u) || (e25_mission == NULL)) {
+        return;
+    }
+    line_config = CAR_LINE_PID_CONFIG;
+    line_config.kp = tuning->line_kp;
+    line_config.ki = tuning->line_ki;
+    line_config.kd = tuning->line_kd;
+    line_config.out_min = -tuning->line_max_w_radps;
+    line_config.out_max = tuning->line_max_w_radps;
+    LineController_SetPidConfig(ChassisSystem_GetLineController(),
+                                &line_config);
+    LineController_Reset(ChassisSystem_GetLineController());
+    ChassisSystem_SetRightForwardScale(tuning->right_forward_scale);
+    e25_mission->config.cruise_speed_mps = tuning->e25_cruise_speed_mps;
+    E25Mission_Reset(e25_mission);
+}
+
 void AppTask(void *argument) {
     TickType_t next = xTaskGetTickCount();
     app_mode_t active_mode = APP_MODE_BOOT;
@@ -143,10 +165,16 @@ void AppTask(void *argument) {
     e25_corner_nav_state_t last_e25_navigation_state;
     uint32_t last_e25_start_sequence = 0u;
     uint32_t last_e25_reset_sequence = 0u;
+    uint32_t last_tuning_revision;
+    car_tuning_t active_tuning;
 
     (void)argument;
     E25Mission_Init(&e25_mission, &CAR_E25_MISSION_CONFIG);
     E25CornerNav_Init(&e25_navigation, &CAR_E25_CORNER_NAV_CONFIG);
+    CarConfig_GetDefaultTuning(&active_tuning);
+    active_tuning.revision = AppState_RequestTuning(&active_tuning);
+    last_tuning_revision = active_tuning.revision;
+    AppState_PublishTuning(&active_tuning);
     last_e25_navigation_state = e25_navigation.output.state;
     AppState_PublishE25Navigation(&e25_navigation.output);
     AppState_SetLineSpeed(CAR_LINE_DEFAULT_SPEED_MPS);
@@ -217,6 +245,19 @@ void AppTask(void *argument) {
                 AppState_PublishE25Navigation(&e25_navigation.output);
                 entered_e25 = 1u;
             }
+        }
+
+        if ((request.tuning.revision != last_tuning_revision) &&
+            (active_mode == APP_MODE_IDLE) &&
+            (state.command.enabled == 0u) &&
+            (fabsf(state.sensors.left_speed_mps) < 0.01f) &&
+            (fabsf(state.sensors.right_speed_mps) < 0.01f) &&
+            (CarTuning_IsValid(&request.tuning) != 0u)) {
+            ApplyTuning(&request.tuning, &e25_mission);
+            active_tuning = request.tuning;
+            last_tuning_revision = active_tuning.revision;
+            AppState_PublishTuning(&active_tuning);
+            AppState_PublishE25(&e25_mission.output);
         }
 
         if (request.e25_reset_sequence != last_e25_reset_sequence) {

@@ -132,6 +132,31 @@ Physical-button mapping is provisional until vehicle validation:
 - KEY3 starts while ready;
 - KEY4 cancels to `IDLE`; long KEY4 remains the global ESTOP.
 
+## Runtime Calibration Interface
+
+Straight-line tracking values can be changed over either console UART without
+rebuilding or reflashing:
+
+```text
+tune
+tune,set,line_kp,0.400000
+tune,set,line_ki,0.000000
+tune,set,line_kd,0.000400
+tune,set,line_max_w,0.800000
+tune,set,right_fwd_scale,0.975000
+tune,set,e25_cruise,0.120000
+tune,defaults
+```
+
+The accepted ranges are respectively `0..3`, `0..1`, `0..0.2`,
+`0.05..2.6 rad/s`, `0.85..1.10`, and `0.05..0.15 m/s`. A change is rejected
+unless the application is in `IDLE`, command output is disabled and both wheel
+speeds are below `0.01 m/s`. It is queued through the thread-safe application
+state, applied by the application task, and acknowledged by an incremented
+revision plus the active values in diagnostic telemetry. Values are volatile;
+only parameters accepted by repeated physical tests are copied into the
+compiled defaults.
+
 ## Calibration Boundary
 
 The current software defaults use `0x07`, 20 ms confirmation, 0.070 m advance,
@@ -149,5 +174,8 @@ immediately, before the low-rate confirmation timer begins. The
 differential-drive track is the approximately 0.120 m wheel
 center-to-center distance; the 0.140 m wheel outer-to-outer width is only a
 mechanical envelope. The 0.070 m value follows the measured sensor-to-axle
-geometry. Host tests validate transitions and safety boundaries; this revised
-control handoff still requires another bounded physical single-corner test.
+geometry. Host tests validate transitions and safety boundaries, and the sixth
+bounded physical single-corner trial accepted the current handoff at +89.90
+degrees. The first complete-lap attempts subsequently exposed weak correction
+on a long straight, so ordinary line-controller tuning remains a separate
+acceptance item.

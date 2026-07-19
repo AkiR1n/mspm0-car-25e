@@ -46,7 +46,8 @@ acknowledgement and sends `stop` on lease loss.
 
 ## Car Telemetry Payload
 
-Message type `16`, fixed 100-byte payload:
+Message type `16`, fixed 128-byte payload. Control-center decoders retain
+read-only compatibility with the earlier 100-byte layout:
 
 | Offset | Type | Meaning |
 | ---: | --- | --- |
@@ -61,6 +62,11 @@ Message type `16`, fixed 100-byte payload:
 | 60..80 | `f32` | wheel targets, measured speeds and duties |
 | 84,88 | `f32` | yaw degrees and gyro Z degrees/s |
 | 92,96 | `f32` | E25 phase and requested speed |
+| 100,104,108 | `f32` | active line PID Kp, Ki and Kd |
+| 112 | `f32` | active line-controller maximum angular output in rad/s |
+| 116 | `f32` | active right-wheel forward target scale |
+| 120 | `f32` | active E25 cruise speed in m/s |
+| 124 | `u32` | active volatile-tuning revision |
 
 The frame sequence detects drops. Device time aligns samples from one MCU;
 the control center also records host receive time for cross-device plots.

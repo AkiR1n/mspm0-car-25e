@@ -193,6 +193,7 @@ static void PrintHelp(void)
         "mode,idle|manual|line|yaw|e25 twist,v,w motor,left,right "
         "line,start,mps "
         "yaw,deg e25 e25,laps,N e25,arm e25,start[,N] e25,reset "
+        "tune tune,set,FIELD,VALUE tune,defaults "
         "diag,hello diag,once diag,stream,Hz diag,off "
         "imu bmi088 encoder line buttons taskstat uartstat config\r\n");
 }
@@ -219,6 +220,105 @@ static void PrintE25(void)
         E25CornerNav_StateName(state.e25_navigation.state),
         E25CornerNav_FaultName(state.e25_navigation.fault),
         (double)state.e25_navigation.turn_progress_deg);
+}
+
+static uint8_t TuningChangeAllowed(const app_state_snapshot_t *state)
+{
+    return ((state != NULL) &&
+            (state->active_mode == APP_MODE_IDLE) &&
+            (state->command.enabled == 0u) &&
+            (fabsf(state->sensors.left_speed_mps) < 0.01f) &&
+            (fabsf(state->sensors.right_speed_mps) < 0.01f))
+               ? 1u
+               : 0u;
+}
+
+static void PrintTuning(void)
+{
+    app_state_snapshot_t state;
+    app_request_t request;
+
+    AppState_GetSnapshot(&state);
+    AppState_GetRequest(&request);
+    UartConsole_Printf(
+        "tune revision=%lu requested=%lu line_kp=%.6f line_ki=%.6f "
+        "line_kd=%.6f line_max_w=%.6f right_fwd_scale=%.6f "
+        "e25_cruise=%.6f volatile=1\r\n",
+        (unsigned long)state.tuning.revision,
+        (unsigned long)request.tuning.revision,
+        (double)state.tuning.line_kp,
+        (double)state.tuning.line_ki,
+        (double)state.tuning.line_kd,
+        (double)state.tuning.line_max_w_radps,
+        (double)state.tuning.right_forward_scale,
+        (double)state.tuning.e25_cruise_speed_mps);
+}
+
+static void HandleTuningSet(const char *text)
+{
+    char copy[64];
+    char *comma;
+    car_tuning_field_t field;
+    app_state_snapshot_t state;
+    app_request_t request;
+    float value;
+    float minimum;
+    float maximum;
+    uint32_t revision;
+
+    if ((text == NULL) || (strlen(text) >= sizeof(copy))) {
+        UartConsole_Printf("error usage tune,set,FIELD,VALUE\r\n");
+        return;
+    }
+    strcpy(copy, text);
+    comma = strchr(copy, ',');
+    if ((comma == NULL) || (ParseFloat(comma + 1, &value) == 0)) {
+        UartConsole_Printf("error usage tune,set,FIELD,VALUE\r\n");
+        return;
+    }
+    *comma = '\0';
+    if (CarTuning_FieldFromName(copy, &field) == 0u) {
+        UartConsole_Printf(
+            "error tune field line_kp|line_ki|line_kd|line_max_w|"
+            "right_fwd_scale|e25_cruise\r\n");
+        return;
+    }
+    AppState_GetSnapshot(&state);
+    if (TuningChangeAllowed(&state) == 0u) {
+        UartConsole_Printf("error tune requires IDLE and stopped wheels\r\n");
+        return;
+    }
+    AppState_GetRequest(&request);
+    if (CarTuning_SetValue(&request.tuning, field, value) == 0u) {
+        (void)CarTuning_GetBounds(field, &minimum, &maximum);
+        UartConsole_Printf("error tune %s range=%.6f..%.6f\r\n",
+                           CarTuning_FieldName(field),
+                           (double)minimum,
+                           (double)maximum);
+        return;
+    }
+    revision = AppState_RequestTuning(&request.tuning);
+    UartConsole_Printf("ok tune queued revision=%lu %s=%.6f\r\n",
+                       (unsigned long)revision,
+                       CarTuning_FieldName(field),
+                       (double)value);
+}
+
+static void HandleTuningDefaults(void)
+{
+    app_state_snapshot_t state;
+    car_tuning_t tuning;
+    uint32_t revision;
+
+    AppState_GetSnapshot(&state);
+    if (TuningChangeAllowed(&state) == 0u) {
+        UartConsole_Printf("error tune requires IDLE and stopped wheels\r\n");
+        return;
+    }
+    CarConfig_GetDefaultTuning(&tuning);
+    revision = AppState_RequestTuning(&tuning);
+    UartConsole_Printf("ok tune defaults queued revision=%lu\r\n",
+                       (unsigned long)revision);
 }
 
 static void PrintStatus(void)
@@ -259,6 +359,12 @@ static void HandleCommand(char *line)
         PrintHelp();
     } else if (strcmp(line, "status") == 0) {
         PrintStatus();
+    } else if (strcmp(line, "tune") == 0) {
+        PrintTuning();
+    } else if (strncmp(line, "tune,set,", 9u) == 0) {
+        HandleTuningSet(line + 9u);
+    } else if (strcmp(line, "tune,defaults") == 0) {
+        HandleTuningDefaults();
     } else if (strcmp(line, "stop") == 0) {
         AppState_SetManualTwist(0.0f, 0.0f);
         AppState_SetModeRequest(APP_MODE_IDLE);

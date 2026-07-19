@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "bmi088_yaw_pipeline.h"
+#include "car_tuning.h"
 #include "chassis.h"
 #include "e25_mission.h"
 #include "e25_corner_nav.h"
@@ -36,6 +37,7 @@ typedef struct {
     uint8_t e25_target_laps;
     uint32_t e25_start_sequence;
     uint32_t e25_reset_sequence;
+    car_tuning_t tuning;
     uint32_t sequence;
 } app_request_t;
 
@@ -76,6 +78,7 @@ typedef struct {
     chassis_debug_t control;
     e25_mission_output_t e25;
     e25_corner_nav_output_t e25_navigation;
+    car_tuning_t tuning;
     uint32_t uptime_ms;
     uint32_t control_stop_count;
     uint32_t last_event;
@@ -91,6 +94,7 @@ void AppState_SetTargetYaw(float yaw_deg);
 void AppState_SetE25TargetLaps(uint8_t target_laps);
 void AppState_RequestE25Start(void);
 void AppState_RequestE25Reset(void);
+uint32_t AppState_RequestTuning(const car_tuning_t *tuning);
 void AppState_SetEstop(uint8_t latched);
 void AppState_SetActiveMode(app_mode_t mode);
 void AppState_GetRequest(app_request_t *request);
@@ -101,6 +105,7 @@ void AppState_PublishImu(const bmi088_yaw_output_t *imu);
 void AppState_PublishControl(const chassis_debug_t *control, uint8_t stopped);
 void AppState_PublishE25(const e25_mission_output_t *output);
 void AppState_PublishE25Navigation(const e25_corner_nav_output_t *output);
+void AppState_PublishTuning(const car_tuning_t *tuning);
 void AppState_SetLastEvent(uint32_t event);
 void AppState_GetSnapshot(app_state_snapshot_t *snapshot);
 const char *AppState_ModeName(app_mode_t mode);

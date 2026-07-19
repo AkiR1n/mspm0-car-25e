@@ -83,5 +83,12 @@ size_t CarDiagTelemetry_Encode(const app_state_snapshot_t *state,
     WriteFloat(&payload[88], state->imu.gyro_z_dps);
     WriteFloat(&payload[92], state->e25.phase);
     WriteFloat(&payload[96], state->e25.requested_speed_mps);
+    WriteFloat(&payload[100], state->tuning.line_kp);
+    WriteFloat(&payload[104], state->tuning.line_ki);
+    WriteFloat(&payload[108], state->tuning.line_kd);
+    WriteFloat(&payload[112], state->tuning.line_max_w_radps);
+    WriteFloat(&payload[116], state->tuning.right_forward_scale);
+    WriteFloat(&payload[120], state->tuning.e25_cruise_speed_mps);
+    WriteU32(&payload[124], state->tuning.revision);
     return CAR_DIAG_TELEMETRY_PAYLOAD_SIZE;
 }

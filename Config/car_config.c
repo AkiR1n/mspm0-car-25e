@@ -162,3 +162,19 @@ const e25_corner_nav_config_t CAR_E25_CORNER_NAV_CONFIG = {
     .reacquire_max_angle_deg = 110.0f,
     .reacquire_timeout_ms = 2500u,
 };
+
+void CarConfig_GetDefaultTuning(car_tuning_t *tuning)
+{
+    if (tuning == 0) {
+        return;
+    }
+    *tuning = (car_tuning_t){
+        .line_kp = CAR_LINE_PID_CONFIG.kp,
+        .line_ki = CAR_LINE_PID_CONFIG.ki,
+        .line_kd = CAR_LINE_PID_CONFIG.kd,
+        .line_max_w_radps = CAR_LINE_PID_CONFIG.out_max,
+        .right_forward_scale = CAR_RIGHT_FORWARD_TARGET_SCALE,
+        .e25_cruise_speed_mps = CAR_E25_MISSION_CONFIG.cruise_speed_mps,
+        .revision = 0u,
+    };
+}

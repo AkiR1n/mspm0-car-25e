@@ -89,12 +89,22 @@ e25                          E25 state, laps, vertex, phase and fault
 e25,laps,<1..5>              Select the target lap count
 e25,arm / e25,start[,N]      Enter READY / start an explicit E25 mission
 e25,reset                    Explicitly reset the E25 mission to READY
+tune                         Show active/requested runtime tuning revisions
+tune,set,<field>,<value>     Queue one range-checked volatile tuning value
+tune,defaults                Restore the compiled tuning defaults
 diag,stream,<1..50>          Enable COBS+CRC16 machine telemetry
 diag,off                     Disable the machine telemetry stream
 taskstat / uartstat / config Runtime diagnostics
 ```
 
 `motor` accepts wheel speed in metres per second, not raw PWM duty.
+
+Runtime tuning is accepted only in `IDLE`, with no active command and both
+measured wheel speeds below `0.01 m/s`. The first fields are `line_kp`,
+`line_ki`, `line_kd`, `line_max_w`, `right_fwd_scale` and `e25_cruise`.
+Changes are deliberately volatile; reset restores the checked-in defaults.
+The active values and revision are also returned in machine telemetry so a
+host can wait for application rather than trusting the UART write alone.
 
 VS Code includes `cmsis-dap-info`, `flash-cmsis-dap`, `reset-cmsis-dap`,
 `serial-cmsis-dap` and `imu-static-check-cmsis-dap` tasks for the tested Horco

@@ -26,19 +26,24 @@ static chassis_t s_chassis;
 static line_sensor_t s_line_sensor;
 static line_controller_t s_line_controller;
 static yaw_controller_t s_yaw_controller;
+static float s_right_forward_scale = CAR_RIGHT_FORWARD_TARGET_SCALE;
 
 static void SetTrimmedWheelSpeeds(float left_mps, float right_mps)
 {
+    float right_forward_scale;
     chassis_wheel_targets_t targets = {
         .left_mps = left_mps,
         .right_mps = right_mps,
         .scale = 1.0f,
     };
 
+    taskENTER_CRITICAL();
+    right_forward_scale = s_right_forward_scale;
+    taskEXIT_CRITICAL();
     targets = ChassisKinematics_ApplyDirectionalTrim(
         targets,
         CAR_LEFT_FORWARD_TARGET_SCALE,
-        CAR_RIGHT_FORWARD_TARGET_SCALE,
+        right_forward_scale,
         CAR_LEFT_REVERSE_TARGET_SCALE,
         CAR_RIGHT_REVERSE_TARGET_SCALE);
     Chassis_SetWheelSpeed(&s_chassis, targets.left_mps, targets.right_mps);
@@ -113,6 +118,12 @@ void ChassisSystem_SetTwist(float v_mps, float w_radps) {
 
 void ChassisSystem_SetWheelSpeeds(float left_mps, float right_mps) {
     SetTrimmedWheelSpeeds(left_mps, right_mps);
+}
+
+void ChassisSystem_SetRightForwardScale(float scale) {
+    taskENTER_CRITICAL();
+    s_right_forward_scale = scale;
+    taskEXIT_CRITICAL();
 }
 
 void ChassisSystem_ControlStep(float dt_s, chassis_debug_t *debug) {

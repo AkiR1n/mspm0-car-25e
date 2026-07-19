@@ -2,6 +2,7 @@
 #define CAR_CONFIG_H_
 
 #include "bmi088_imu.h"
+#include "car_tuning.h"
 #include "encoder_drv.h"
 #include "e25_corner_detector.h"
 #include "e25_corner_nav.h"
@@ -42,5 +43,7 @@ extern const bmi088_imu_config_t CAR_BMI088_CONFIG;
 extern const e25_mission_config_t CAR_E25_MISSION_CONFIG;
 extern const e25_corner_detector_config_t CAR_E25_CORNER_CONFIG;
 extern const e25_corner_nav_config_t CAR_E25_CORNER_NAV_CONFIG;
+
+void CarConfig_GetDefaultTuning(car_tuning_t *tuning);
 
 #endif /* CAR_CONFIG_H_ */

@@ -5,6 +5,7 @@ enable_testing()
 
 add_executable(control_tests
     test_control.c
+    ../Control/car_tuning.c
     ../Control/wrap_math.c
     ../Control/chassis_kinematics.c
     ../Control/line_observation.c
@@ -21,6 +22,7 @@ add_test(NAME control_tests COMMAND control_tests)
 add_executable(app_state_tests
     test_app_state.c
     ../Sources/app_state.c
+    ../Control/car_tuning.c
 )
 target_include_directories(app_state_tests PRIVATE
     freertos_stubs

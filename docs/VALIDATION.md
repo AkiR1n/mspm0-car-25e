@@ -422,3 +422,31 @@ the new straight essentially straight. Machine evidence and visual observation
 therefore both accept the current single-right-angle baseline; the next dynamic
 step is one complete bounded counterclockwise lap rather than further tuning on
 the isolated corner.
+
+The first bounded complete-lap invocation did not move because the CLI saw a
+stale terminal `ABORTED` state from the preceding single-corner run. The host
+tool was corrected to require a fresh `RUNNING` or `STOPPING` acknowledgement
+before treating `FINISHED` or `FAULT` as terminal. Regression tests cover both
+stale-state recovery and a start that is never acknowledged.
+
+The next complete-lap trace, `e25-full-lap-r2.jsonl`, is not calibration
+evidence because the battery detached during the run. After restoring power,
+`e25-full-lap-r3.jsonl` travelled about 0.86 m before the ordinary tracking
+path reported `LINE_LOST`, with zero corner attempts and zero vertices. The
+line migrated gradually from OUT4 through OUT3, OUT2 and OUT1 over roughly
+3.4 seconds before disappearing. Wheel distances differed by only about
+4.2 mm and yaw changed about -0.95 degrees; the operator independently observed
+the vehicle shifting to the right on the straight. This is therefore a weak
+normal-line correction problem before the corner detector, not a regression in
+the accepted 90-degree handoff.
+
+A range-checked volatile UART tuning path was then added for line Kp/Ki/Kd,
+maximum line angular output, right-forward wheel target scale and E25 cruise
+speed. Commands are accepted only in `IDLE` with no enabled command and both
+wheel speeds below 0.01 m/s. Application is acknowledged through a new active
+tuning revision and values in the extended 128-byte diagnostic payload; the PC
+decoder remains compatible with the former 100-byte payload. Host and
+Address/Undefined Behavior Sanitizer suites pass 4/4, Debug firmware builds at
+97,656 bytes Flash and 21,816 bytes SRAM, and the control center passes 40
+tests. These are software/static results only until the new image is flashed,
+read back at zero output and used in a bounded straight-line tuning run.

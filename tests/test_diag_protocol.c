@@ -12,6 +12,14 @@ static uint16_t ReadU16(const uint8_t *source)
                       ((uint16_t)source[1] << 8u));
 }
 
+static uint32_t ReadU32(const uint8_t *source)
+{
+    return (uint32_t)source[0] |
+           ((uint32_t)source[1] << 8u) |
+           ((uint32_t)source[2] << 16u) |
+           ((uint32_t)source[3] << 24u);
+}
+
 static int64_t ReadI64(const uint8_t *source)
 {
     uint64_t bits = 0u;
@@ -93,6 +101,13 @@ static void TestCarTelemetryLayout(void)
     state.e25_navigation.state = E25_CORNER_NAV_TURN_LEFT;
     state.e25_navigation.fault = E25_CORNER_NAV_FAULT_WRONG_DIRECTION;
     state.control.left_measured_mps = 0.12f;
+    state.tuning.line_kp = 0.6f;
+    state.tuning.line_ki = 0.01f;
+    state.tuning.line_kd = 0.002f;
+    state.tuning.line_max_w_radps = 0.8f;
+    state.tuning.right_forward_scale = 0.975f;
+    state.tuning.e25_cruise_speed_mps = 0.12f;
+    state.tuning.revision = 42u;
 
     assert(CarDiagTelemetry_Encode(&state, payload, sizeof(payload)) ==
            CAR_DIAG_TELEMETRY_PAYLOAD_SIZE);
@@ -109,6 +124,11 @@ static void TestCarTelemetryLayout(void)
     assert(fabsf(ReadFloat(&payload[64]) - 0.12f) < 1e-6f);
     assert(fabsf(ReadFloat(&payload[84]) - 12.5f) < 1e-6f);
     assert(fabsf(ReadFloat(&payload[92]) - 0.625f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[100]) - 0.6f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[112]) - 0.8f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[116]) - 0.975f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[120]) - 0.12f) < 1e-6f);
+    assert(ReadU32(&payload[124]) == 42u);
 }
 
 int main(void)

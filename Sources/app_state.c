@@ -89,6 +89,21 @@ void AppState_RequestE25Reset(void) {
     Unlock();
 }
 
+uint32_t AppState_RequestTuning(const car_tuning_t *tuning) {
+    uint32_t revision = 0u;
+
+    if ((tuning == NULL) || (CarTuning_IsValid(tuning) == 0u)) {
+        return 0u;
+    }
+    Lock();
+    revision = s_state.request.tuning.revision + 1u;
+    s_state.request.tuning = *tuning;
+    s_state.request.tuning.revision = revision;
+    ++s_state.request.sequence;
+    Unlock();
+    return revision;
+}
+
 void AppState_SetEstop(uint8_t latched) {
     Lock();
     s_state.estop_latched = (latched != 0u) ? 1u : 0u;
@@ -180,6 +195,15 @@ void AppState_PublishE25Navigation(const e25_corner_nav_output_t *output) {
     }
     Lock();
     s_state.e25_navigation = *output;
+    Unlock();
+}
+
+void AppState_PublishTuning(const car_tuning_t *tuning) {
+    if (tuning == NULL) {
+        return;
+    }
+    Lock();
+    s_state.tuning = *tuning;
     Unlock();
 }
 

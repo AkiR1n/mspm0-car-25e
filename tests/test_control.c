@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 #include "chassis_kinematics.h"
+#include "car_tuning.h"
 #include "line_controller.h"
 #include "line_observation.h"
 #include "pid.h"
@@ -27,6 +28,34 @@ static pid_config_t MakePid(float kp, float out_limit) {
         .mode = PID_MODE_POSITIONAL,
     };
     return config;
+}
+
+static void TestRuntimeTuningValidation(void) {
+    car_tuning_t tuning = {
+        .line_kp = 0.067f,
+        .line_ki = 0.0f,
+        .line_kd = 0.0004f,
+        .line_max_w_radps = 2.6f,
+        .right_forward_scale = 0.975f,
+        .e25_cruise_speed_mps = 0.12f,
+    };
+    car_tuning_field_t field;
+    float minimum;
+    float maximum;
+
+    assert(CarTuning_IsValid(&tuning) != 0u);
+    assert(CarTuning_FieldFromName("line_kp", &field) != 0u);
+    assert(field == CAR_TUNING_FIELD_LINE_KP);
+    assert(CarTuning_GetBounds(field, &minimum, &maximum) != 0u);
+    assert(minimum == 0.0f);
+    assert(maximum == 3.0f);
+    assert(CarTuning_SetValue(&tuning, field, 0.6f) != 0u);
+    assert(Near(tuning.line_kp, 0.6f, 1e-6f));
+    assert(CarTuning_SetValue(&tuning, field, 3.1f) == 0u);
+    assert(Near(tuning.line_kp, 0.6f, 1e-6f));
+    assert(CarTuning_FieldFromName("unknown", &field) == 0u);
+    tuning.e25_cruise_speed_mps = NAN;
+    assert(CarTuning_IsValid(&tuning) == 0u);
 }
 
 static void TestPidClampAndReset(void) {
@@ -205,6 +234,7 @@ static void TestYawWrap(void) {
 }
 
 int main(void) {
+    TestRuntimeTuningValidation();
     TestPidClampAndReset();
     TestPidDynamicLimitIncludesFeedforwardHeadroom();
     TestWrapMath();

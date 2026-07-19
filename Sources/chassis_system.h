@@ -9,6 +9,7 @@ void ChassisSystem_Init(void);
 void ChassisSystem_RefreshSensors(car_sensor_snapshot_t *snapshot);
 void ChassisSystem_SetTwist(float v_mps, float w_radps);
 void ChassisSystem_SetWheelSpeeds(float left_mps, float right_mps);
+void ChassisSystem_SetRightForwardScale(float scale);
 void ChassisSystem_ControlStep(float dt_s, chassis_debug_t *debug);
 void ChassisSystem_Stop(chassis_debug_t *debug);
 line_controller_t *ChassisSystem_GetLineController(void);

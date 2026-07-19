@@ -1,0 +1,130 @@
+#include "car_tuning.h"
+
+#include <math.h>
+#include <stddef.h>
+#include <string.h>
+
+typedef struct {
+    const char *name;
+    float minimum;
+    float maximum;
+} tuning_field_info_t;
+
+static const tuning_field_info_t k_field_info[CAR_TUNING_FIELD_COUNT] = {
+    [CAR_TUNING_FIELD_LINE_KP] = {"line_kp", 0.0f, 3.0f},
+    [CAR_TUNING_FIELD_LINE_KI] = {"line_ki", 0.0f, 1.0f},
+    [CAR_TUNING_FIELD_LINE_KD] = {"line_kd", 0.0f, 0.2f},
+    [CAR_TUNING_FIELD_LINE_MAX_W] = {"line_max_w", 0.05f, 2.6f},
+    [CAR_TUNING_FIELD_RIGHT_FWD_SCALE] = {
+        "right_fwd_scale", 0.85f, 1.10f},
+    [CAR_TUNING_FIELD_E25_CRUISE] = {"e25_cruise", 0.05f, 0.15f},
+};
+
+static uint8_t ValueInBounds(car_tuning_field_t field, float value)
+{
+    if (((unsigned)field >= (unsigned)CAR_TUNING_FIELD_COUNT) ||
+        !isfinite(value)) {
+        return 0u;
+    }
+    return ((value >= k_field_info[field].minimum) &&
+            (value <= k_field_info[field].maximum))
+               ? 1u
+               : 0u;
+}
+
+uint8_t CarTuning_IsValid(const car_tuning_t *tuning)
+{
+    return ((tuning != NULL) &&
+            (ValueInBounds(CAR_TUNING_FIELD_LINE_KP,
+                           tuning->line_kp) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_LINE_KI,
+                           tuning->line_ki) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_LINE_KD,
+                           tuning->line_kd) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_LINE_MAX_W,
+                           tuning->line_max_w_radps) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_RIGHT_FWD_SCALE,
+                           tuning->right_forward_scale) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_E25_CRUISE,
+                           tuning->e25_cruise_speed_mps) != 0u))
+               ? 1u
+               : 0u;
+}
+
+uint8_t CarTuning_FieldFromName(const char *name,
+                                car_tuning_field_t *field)
+{
+    if ((name == NULL) || (field == NULL)) {
+        return 0u;
+    }
+    for (unsigned index = 0u;
+         index < (unsigned)CAR_TUNING_FIELD_COUNT;
+         ++index) {
+        if (strcmp(name, k_field_info[index].name) == 0) {
+            *field = (car_tuning_field_t)index;
+            return 1u;
+        }
+    }
+    return 0u;
+}
+
+const char *CarTuning_FieldName(car_tuning_field_t field)
+{
+    if ((unsigned)field >= (unsigned)CAR_TUNING_FIELD_COUNT) {
+        return "unknown";
+    }
+    return k_field_info[field].name;
+}
+
+uint8_t CarTuning_GetBounds(car_tuning_field_t field,
+                            float *minimum,
+                            float *maximum)
+{
+    if (((unsigned)field >= (unsigned)CAR_TUNING_FIELD_COUNT) ||
+        (minimum == NULL) || (maximum == NULL)) {
+        return 0u;
+    }
+    *minimum = k_field_info[field].minimum;
+    *maximum = k_field_info[field].maximum;
+    return 1u;
+}
+
+uint8_t CarTuning_SetValue(car_tuning_t *tuning,
+                           car_tuning_field_t field,
+                           float value)
+{
+    car_tuning_t candidate;
+
+    if ((tuning == NULL) || (ValueInBounds(field, value) == 0u)) {
+        return 0u;
+    }
+    candidate = *tuning;
+    switch (field) {
+    case CAR_TUNING_FIELD_LINE_KP:
+        candidate.line_kp = value;
+        break;
+    case CAR_TUNING_FIELD_LINE_KI:
+        candidate.line_ki = value;
+        break;
+    case CAR_TUNING_FIELD_LINE_KD:
+        candidate.line_kd = value;
+        break;
+    case CAR_TUNING_FIELD_LINE_MAX_W:
+        candidate.line_max_w_radps = value;
+        break;
+    case CAR_TUNING_FIELD_RIGHT_FWD_SCALE:
+        candidate.right_forward_scale = value;
+        break;
+    case CAR_TUNING_FIELD_E25_CRUISE:
+        candidate.e25_cruise_speed_mps = value;
+        break;
+    case CAR_TUNING_FIELD_COUNT:
+    default:
+        return 0u;
+    }
+    if (CarTuning_IsValid(&candidate) == 0u) {
+        return 0u;
+    }
+    *tuning = candidate;
+    return 1u;
+}
