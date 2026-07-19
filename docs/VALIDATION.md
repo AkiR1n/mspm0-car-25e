@@ -216,3 +216,20 @@ zero wheel targets and measured speeds, encoder counts `0,0`, IMU ready with no
 fault, and E25 navigation `TRACK/NONE`. The diagnostic stream initially showed
 no frame errors or sequence gaps. No motor command was sent during this static
 post-flash regression; the corner maneuver remains dynamically unverified.
+
+The first bounded single-corner run was recorded as
+`e25-control-center/logs/e25-corner-070-r1.jsonl`. OUT1-OUT3 triggering and the
+0.070 m encoder advance both completed, and the navigation reached `REACQUIRE`.
+However, at the first centered OUT4 sample the yaw rate was still about
+60 degrees/s. The old reacquisition behavior continued commanding
+`+0.8 rad/s`, accepted the line while still rotating and returned to `TRACK`.
+The line then moved through OUT5, OUT6 and OUT7 before disappearing. The mission
+latched `LINE_LOST`, stopped, and retained one completed vertex. Unwrapped yaw
+changed by about +111 degrees, so the chassis overshot the intended heading by
+roughly 21 degrees.
+
+The follow-up software starts braking at 75 degrees, waits at least 120 ms and
+until gyro Z is below 8 degrees/s, requires stable OUT4 for 100 ms within
+90 +/-10 degrees, and corrects in either direction according to line position.
+Reacquisition remains bounded to 65-110 degrees and 2.5 seconds. This revision
+is host-tested but not yet programmed or physically retested.

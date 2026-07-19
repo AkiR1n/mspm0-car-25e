@@ -70,10 +70,13 @@ TRACK
 - `SETTLE` disables the chassis command briefly before the in-place turn.
 - `TURN_LEFT` targets trigger yaw +90 degrees. The application clamps the
   positive angular command to a configured minimum and maximum, while the
-  unwrapped IMU yaw provides completion, timeout and wrong-direction checks.
-- `REACQUIRE` continues a slow counter-clockwise search and requires a stable
-  OUT3-OUT5 center-band detection. The turn faults if it exceeds either the
-  maximum search angle or timeout.
+  unwrapped IMU yaw provides timeout and wrong-direction checks. Motor command
+  is removed at the configured braking angle before the target to account for
+  measured rotational inertia.
+- `REACQUIRE` first waits for gyro Z to settle, then accepts only stable OUT4
+  detection inside the yaw tolerance. OUT1-OUT3 commands a slow left correction
+  and OUT5-OUT7 commands a slow right correction. The turn faults if it exceeds
+  either yaw search bound or timeout.
 - A vertex is counted only after line reacquisition succeeds. The raw marker
   trigger never increments the lap count.
 
@@ -106,8 +109,9 @@ Physical-button mapping is provisional until vehicle validation:
 ## Calibration Boundary
 
 The current software defaults use `0x07`, 20 ms confirmation, 0.070 m advance,
-0.08 m/s advance speed, 90 degrees target angle, 0.75-1.80 rad/s turn limits and
-an OUT3-OUT5 reacquisition mask. The 0.070 m value follows the measured
+0.08 m/s advance speed, 90 degrees target angle, braking from 75 degrees,
+0.75-1.80 rad/s coarse turn limits and exact OUT4 reacquisition after gyro Z is
+below 8 degrees/s. The 0.070 m value follows the measured
 sensor-to-axle geometry. These values have not been accepted dynamically on the
 physical E25 route. Host tests validate transitions and safety boundaries, not
 the physical calibration.

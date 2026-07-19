@@ -343,8 +343,10 @@ void AppTask(void *argument) {
                     .distance_m = distance_m,
                     .yaw_deg = state.imu.yaw_deg,
                     .yaw_unwrapped_deg = state.imu.yaw_unwrapped_deg,
+                    .gyro_z_dps = state.imu.gyro_z_dps,
                     .line_detected = state.sensors.line_detected,
                     .line_bits = state.sensors.line_bits,
+                    .line_position = state.sensors.line_position,
                     .corner_trigger = corner_trigger,
                 };
 
