@@ -27,6 +27,47 @@ static uint8_t s_diag_stream_hz;
 static uint16_t s_diag_sequence;
 static uint32_t s_diag_last_ms;
 
+/* newlib-nano does not format long long values in the text console. */
+static void FormatSignedInt64(int64_t value, char *buffer, size_t capacity)
+{
+    char digits[20];
+    size_t index = sizeof(digits);
+    size_t length;
+    uint64_t magnitude;
+    int negative = (value < 0);
+
+    if ((buffer == NULL) || (capacity == 0u)) {
+        return;
+    }
+
+    if (negative) {
+        magnitude = (uint64_t)(-(value + 1)) + 1u;
+    } else {
+        magnitude = (uint64_t)value;
+    }
+
+    do {
+        digits[--index] = (char)('0' + (magnitude % 10u));
+        magnitude /= 10u;
+    } while (magnitude != 0u);
+
+    length = sizeof(digits) - index;
+    if (negative) {
+        if (capacity <= length + 1u) {
+            buffer[0] = '\0';
+            return;
+        }
+        *buffer++ = '-';
+        --capacity;
+    } else if (capacity <= length) {
+        buffer[0] = '\0';
+        return;
+    }
+
+    memcpy(buffer, &digits[index], length);
+    buffer[length] = '\0';
+}
+
 static int ParseFloat(const char *text, float *value)
 {
     char *end;
@@ -385,12 +426,20 @@ static void HandleCommand(char *line)
             diag.result);
     } else if (strcmp(line, "encoder") == 0) {
         app_state_snapshot_t state;
+        char left_count[24];
+        char right_count[24];
 
         AppState_GetSnapshot(&state);
+        FormatSignedInt64(state.sensors.left_count,
+                          left_count,
+                          sizeof(left_count));
+        FormatSignedInt64(state.sensors.right_count,
+                          right_count,
+                          sizeof(right_count));
         UartConsole_Printf(
-            "encoder count=%lld,%lld speed=%.4f,%.4f mps\r\n",
-            (long long)state.sensors.left_count,
-            (long long)state.sensors.right_count,
+            "encoder count=%s,%s speed=%.4f,%.4f mps\r\n",
+            left_count,
+            right_count,
             (double)state.sensors.left_speed_mps,
             (double)state.sensors.right_speed_mps);
     } else if (strcmp(line, "line") == 0) {
