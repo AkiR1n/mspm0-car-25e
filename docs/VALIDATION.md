@@ -271,8 +271,10 @@ raw line disappearance occurred inside the intentionally line-optional corner
 maneuver. The outgoing line remained on OUT4 for about 0.7 s, then moved to
 OUT3 and the ordinary line controller began a positive-yaw correction before
 the six-second bound issued its explicit stop. Final targets, measured speeds
-and duties were zero. Operator visual confirmation of the third exit remains
-pending before fixing these parameters and advancing to a complete lap.
+and duties were zero. The operator confirmed that the third run still exited
+with a visible right bias. The current parameters are therefore not accepted
+for a complete-lap test yet, despite the successful line reacquisition and
+fault-free machine result.
 
 The complete-lap software path was then reviewed without moving the vehicle.
 An integrated host regression now drives the actual corner detector,
