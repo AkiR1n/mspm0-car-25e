@@ -226,7 +226,7 @@ static e25_corner_nav_config_t MakeCornerNavConfig(void)
         .settle_ms = 100u,
         .turn_angle_deg = 90.0f,
         .turn_brake_angle_deg = 75.0f,
-        .turn_tolerance_deg = 10.0f,
+        .turn_tolerance_deg = 5.0f,
         .turn_min_angular_speed_radps = 0.75f,
         .turn_max_angular_speed_radps = 1.8f,
         .turn_timeout_ms = 2000u,
@@ -470,6 +470,42 @@ static void TestCornerNavigationReacquiresBidirectionally(void)
            -config.reacquire_angular_speed_radps);
 }
 
+static void TestCornerNavigationRejectsEarlyCenteredLine(void)
+{
+    const e25_corner_nav_config_t config = MakeCornerNavConfig();
+    e25_corner_nav_t navigation;
+    e25_corner_nav_input_t input;
+    const uint32_t started_ms = EnterCornerReacquire(&navigation, &config);
+
+    input = MakeCornerNavInput(started_ms + config.reacquire_brake_ms,
+                               0.071f,
+                               82.0f,
+                               82.0f);
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_REACQUIRE);
+    assert(navigation.output.angular_speed_radps == 0.0f);
+
+    input.now_ms += 20u;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_REACQUIRE);
+    assert(navigation.output.corner_completed_event == 0u);
+    assert(navigation.output.angular_speed_radps ==
+           config.reacquire_angular_speed_radps);
+
+    input.now_ms += 20u;
+    input.yaw_deg = 86.0f;
+    input.yaw_unwrapped_deg = 86.0f;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_REACQUIRE);
+    assert(navigation.output.corner_completed_event == 0u);
+    assert(navigation.output.angular_speed_radps == 0.0f);
+
+    input.now_ms += config.reacquire_confirm_ms;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_TRACK);
+    assert(navigation.output.corner_completed_event != 0u);
+}
+
 int main(void)
 {
     TestOneToFiveLapsAndSingleFinish();
@@ -481,6 +517,7 @@ int main(void)
     TestCornerNavigationHappyPathAcrossYawWrap();
     TestCornerNavigationFaultsStopTheManeuver();
     TestCornerNavigationReacquiresBidirectionally();
+    TestCornerNavigationRejectsEarlyCenteredLine();
     puts("E25 mission tests passed");
     return 0;
 }

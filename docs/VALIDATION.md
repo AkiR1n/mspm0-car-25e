@@ -238,4 +238,24 @@ probe's CMSIS-DAP command stream out of sync; a USB-device reset restored normal
 SWD discovery, after which download, verification and target reset completed.
 Post-flash telemetry again reported `IDLE`, zero outputs, IMU healthy, encoder
 counts `0,0`, centered OUT4 and navigation `TRACK/NONE`. The revised maneuver
-has not yet received a second dynamic authorization or physical retest.
+was then retested in
+`e25-control-center/logs/e25-corner-070-r2.jsonl`. It completed
+`TRACK -> ADVANCE -> SETTLE -> TURN_LEFT -> REACQUIRE -> TRACK`, retained
+`nav_fault=NONE`, counted exactly one vertex and did not latch a line-loss
+fault. The bounded six-second CLI cleanup reported mission `ABORTED` only
+because it explicitly stopped the still-running one-lap mission. Final wheel
+targets, measured speeds and duties were all zero.
+
+The second run started braking near 79 degrees, stopped rotating before line
+acceptance, and returned to tracking at about 81.7 degrees. The operator saw a
+smooth entry onto the outgoing straight with a slight rightward heading, which
+matches the measured under-rotation. The stable-line acceptance window was
+therefore tightened from 90 +/-10 degrees to 90 +/-5 degrees without changing
+the verified 70 mm advance or braking parameters. A host regression now proves
+that centered OUT4 at 82 degrees cannot complete the corner and must continue
+left until at least 85 degrees. Host and sanitizer suites pass 4/4, the Debug
+firmware builds at 94,368 bytes Flash and 21,744 bytes SRAM, and the revision
+was programmed and verified through the wireless CMSIS-DAP. After reset the
+control center reported `IDLE`, zero outputs, IMU healthy and navigation
+`TRACK/NONE`. A third single-corner run remains required to validate the
+tighter exit-angle window on the ground.
