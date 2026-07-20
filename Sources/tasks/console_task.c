@@ -27,6 +27,22 @@ static uint8_t s_diag_stream_hz;
 static uint16_t s_diag_sequence;
 static uint32_t s_diag_last_ms;
 
+static void PrintTaskStackHighWater(const char *name)
+{
+    TaskHandle_t task = xTaskGetHandle(name);
+
+    if (task != NULL) {
+        const UBaseType_t free_words =
+            uxTaskGetStackHighWaterMark(task);
+
+        UartConsole_Printf(
+            "stack name=%s free_words=%lu free_bytes=%lu\r\n",
+            name,
+            (unsigned long)free_words,
+            (unsigned long)(free_words * sizeof(StackType_t)));
+    }
+}
+
 /* newlib-nano does not format long long values in the text console. */
 static void FormatSignedInt64(int64_t value, char *buffer, size_t capacity)
 {
@@ -619,6 +635,13 @@ static void HandleCommand(char *line)
             (unsigned long)uxTaskGetNumberOfTasks(),
             (unsigned long)xPortGetFreeHeapSize(),
             (unsigned long)xPortGetMinimumEverFreeHeapSize());
+        PrintTaskStackHighWater("imu");
+        PrintTaskStackHighWater("control");
+        PrintTaskStackHighWater("sensor");
+        PrintTaskStackHighWater("app");
+        PrintTaskStackHighWater("console");
+        PrintTaskStackHighWater("signal");
+        PrintTaskStackHighWater("display");
     } else if (strcmp(line, "uartstat") == 0) {
         uart_console_stats_t console;
         wireless_uart_stats_t wireless;

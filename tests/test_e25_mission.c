@@ -1645,6 +1645,74 @@ static void TestSpeedPlannerLearnsBoundedPerSegmentDistance(void)
                                   0.02f) <= 0.12001f);
 }
 
+static void TestSpeedPlannerFourSideComfortEnvelope(void)
+{
+    const e25_speed_planner_config_t config = MakeSpeedPlannerConfig();
+    const float marker_distance_m[4] = {0.90f, 1.04f, 0.94f, 1.01f};
+    const float dt_s = 0.02f;
+    const float representative_turn_time_s = 0.81f;
+    e25_speed_planner_t planner;
+    float estimated_lap_time_s = 0.0f;
+
+    E25SpeedPlanner_Init(&planner, &config);
+    E25SpeedPlanner_Reset(&planner, 0.0f);
+    for (uint8_t segment = 0u;
+         segment < E25_SPEED_PLANNER_SEGMENT_COUNT;
+         ++segment) {
+        float distance_m = 0.0f;
+        float previous_speed_mps = planner.output.speed_mps;
+        float previous_acceleration_mps2 =
+            planner.output.acceleration_mps2;
+        unsigned samples = 0u;
+
+        while ((distance_m < marker_distance_m[segment]) &&
+               (samples < 250u)) {
+            const float speed_mps = E25SpeedPlanner_Update(
+                &planner,
+                segment,
+                distance_m,
+                0.75f,
+                planner.output.speed_mps,
+                dt_s);
+
+            assert(speed_mps >= 0.0f);
+            assert(speed_mps <= 0.75001f);
+            assert(fabsf(speed_mps - previous_speed_mps) <=
+                   config.max_accel_mps2 * dt_s + 1e-5f);
+            assert(planner.output.acceleration_mps2 <=
+                   config.max_accel_mps2 + 1e-5f);
+            assert(planner.output.acceleration_mps2 >=
+                   -config.max_decel_mps2 - 1e-5f);
+            assert(fabsf(planner.output.acceleration_mps2 -
+                         previous_acceleration_mps2) <=
+                   config.max_jerk_mps3 * dt_s + 1e-5f);
+
+            previous_speed_mps = speed_mps;
+            previous_acceleration_mps2 =
+                planner.output.acceleration_mps2;
+            distance_m += speed_mps * dt_s;
+            estimated_lap_time_s += dt_s;
+            ++samples;
+        }
+
+        assert(distance_m >= marker_distance_m[segment]);
+        assert(planner.output.speed_mps >=
+               config.entry_speed_mps - 1e-4f);
+        assert(planner.output.speed_mps <= 0.32f);
+        E25SpeedPlanner_NoteMarker(&planner,
+                                   segment,
+                                   marker_distance_m[segment]);
+
+        estimated_lap_time_s += representative_turn_time_s;
+        E25SpeedPlanner_Sync(&planner, 0.18f);
+    }
+
+    /* The host-only estimate excludes line-controller corrections, but keeps
+     * the selected comfort limits inside the requested 10--12 second band. */
+    assert(estimated_lap_time_s >= 10.0f);
+    assert(estimated_lap_time_s <= 12.0f);
+}
+
 static void TestRollingEntryPreservesLinearSpeedContinuity(void)
 {
     const e25_corner_nav_config_t config = MakeRollingCornerNavConfig();
@@ -1702,6 +1770,7 @@ int main(void)
     TestSpeedPlannerBoundsAccelerationAndJerk();
     TestSpeedPlannerReachesEntryBandWithoutUndershoot();
     TestSpeedPlannerLearnsBoundedPerSegmentDistance();
+    TestSpeedPlannerFourSideComfortEnvelope();
     TestRollingEntryPreservesLinearSpeedContinuity();
     puts("E25 mission tests passed");
     return 0;
