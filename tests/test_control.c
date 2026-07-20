@@ -47,6 +47,11 @@ static void TestRuntimeTuningValidation(void) {
         .e25_turn_speed_mps = 0.20f,
         .e25_turn_radius_m = 0.075f,
         .e25_exit_speed_mps = 0.12f,
+        .e25_entry_speed_mps = 0.26f,
+        .e25_comfort_decel_mps2 = 0.90f,
+        .e25_max_jerk_mps3 = 4.0f,
+        .e25_marker_distance_m = 0.96f,
+        .e25_braking_margin_m = 0.16f,
     };
     car_tuning_field_t field;
     float minimum;

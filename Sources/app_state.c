@@ -235,6 +235,16 @@ void AppState_PublishE25Navigation(const e25_corner_nav_output_t *output) {
     Unlock();
 }
 
+void AppState_PublishE25SpeedPlanner(
+    const e25_speed_planner_output_t *output) {
+    if (output == NULL) {
+        return;
+    }
+    Lock();
+    s_state.e25_speed_planner = *output;
+    Unlock();
+}
+
 void AppState_PublishTuning(const car_tuning_t *tuning) {
     if (tuning == NULL) {
         return;

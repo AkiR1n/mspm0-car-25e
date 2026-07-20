@@ -280,7 +280,7 @@ static void RefreshCommand(e25_corner_nav_t *navigation)
         if (navigation->config.rolling_turn_enable != 0u) {
             output->command = E25_CORNER_NAV_COMMAND_TWIST;
             output->linear_speed_mps =
-                navigation->config.rolling_turn_speed_mps;
+                navigation->rolling_entry_linear_speed_mps;
             output->angular_speed_radps =
                 navigation->turn_command_radps;
         } else {
@@ -401,6 +401,13 @@ void E25CornerNav_Step(e25_corner_nav_t *navigation,
             SetState(navigation,
                      E25_CORNER_NAV_ADVANCE,
                      input->now_ms);
+            navigation->rolling_entry_start_speed_mps =
+                (input->linear_speed_mps >
+                 navigation->config.rolling_turn_speed_mps)
+                    ? input->linear_speed_mps
+                    : navigation->config.rolling_turn_speed_mps;
+            navigation->rolling_entry_linear_speed_mps =
+                navigation->rolling_entry_start_speed_mps;
             navigation->turn_command_radps =
                 (navigation->config.rolling_turn_enable != 0u)
                     ? ClampFloat(
@@ -421,6 +428,11 @@ void E25CornerNav_Step(e25_corner_nav_t *navigation,
             const float ramp = SmoothStep01(
                 (float)elapsed_ms /
                 (float)navigation->config.rolling_entry_ramp_ms);
+
+            navigation->rolling_entry_linear_speed_mps =
+                navigation->rolling_entry_start_speed_mps +
+                (navigation->config.rolling_turn_speed_mps -
+                 navigation->rolling_entry_start_speed_mps) * ramp;
 
             UpdateRollingTurnCommand(navigation,
                                      input->now_ms,

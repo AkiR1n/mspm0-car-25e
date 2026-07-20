@@ -117,5 +117,23 @@ size_t CarDiagTelemetry_Encode(const app_state_snapshot_t *state,
              state->e25_navigation.reacquire_line_evidence_ms);
     WriteU16(&payload[203],
              state->e25_navigation.reacquire_gyro_evidence_ms);
+    WriteFloat(&payload[205], state->imu.pitch_deg);
+    WriteFloat(&payload[209], state->imu.gyro_y_dps);
+    WriteFloat(&payload[213], state->imu.accel_x_mps2);
+    WriteFloat(&payload[217],
+               state->e25_speed_planner.speed_limit_mps);
+    WriteFloat(&payload[221],
+               state->e25_speed_planner.acceleration_mps2);
+    WriteFloat(&payload[225], state->e25_speed_planner.jerk_mps3);
+    WriteFloat(&payload[229],
+               state->e25_speed_planner.remaining_distance_m);
+    WriteFloat(&payload[233],
+               state->e25_speed_planner.expected_marker_distance_m);
+    WriteFloat(&payload[237], state->tuning.e25_entry_speed_mps);
+    WriteFloat(&payload[241],
+               state->tuning.e25_comfort_decel_mps2);
+    WriteFloat(&payload[245], state->tuning.e25_max_jerk_mps3);
+    WriteFloat(&payload[249], state->tuning.e25_marker_distance_m);
+    WriteFloat(&payload[253], state->tuning.e25_braking_margin_m);
     return CAR_DIAG_TELEMETRY_PAYLOAD_SIZE;
 }

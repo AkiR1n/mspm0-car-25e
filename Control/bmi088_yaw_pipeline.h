@@ -55,6 +55,8 @@ typedef struct {
     float heading_offset_deg;
     float roll_deg;
     float pitch_deg;
+    float accel_x_mps2;
+    float gyro_y_dps;
     float gyro_z_dps;
     float gyro_z_nominal_dps;
     float gyro_z_bias_dps;

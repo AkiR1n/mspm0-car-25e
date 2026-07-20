@@ -89,6 +89,8 @@ static uint8_t EmitEvent(e25_corner_detector_t *detector,
     ResetCandidate(detector);
     detector->have_event = 1u;
     detector->last_event_ms = now_ms;
+    detector->last_event_segment_distance_m =
+        DistanceSinceReference(detector, distance_m);
     detector->last_event_distance_m = distance_m;
     detector->distance_since_reference_m = 0.0f;
     detector->approach_active = 0u;
@@ -117,6 +119,7 @@ void E25CornerDetector_Init(e25_corner_detector_t *detector,
     detector->last_event_ms = now_ms;
     detector->started_distance_m = distance_m;
     detector->last_event_distance_m = distance_m;
+    detector->last_event_segment_distance_m = 0.0f;
     detector->distance_since_reference_m = 0.0f;
     detector->event_count = 0u;
     detector->marker_seen_mask = 0u;
@@ -264,6 +267,14 @@ uint8_t E25CornerDetector_SearchExpired(
     const e25_corner_detector_t *detector)
 {
     return (detector != NULL) ? detector->search_expired : 0u;
+}
+
+float E25CornerDetector_LastEventSegmentDistance(
+    const e25_corner_detector_t *detector)
+{
+    return (detector != NULL)
+               ? detector->last_event_segment_distance_m
+               : 0.0f;
 }
 
 float E25CornerDetector_LimitSpeedForTurn(

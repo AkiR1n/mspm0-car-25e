@@ -6,7 +6,7 @@
 
 #include "app_state.h"
 
-#define CAR_DIAG_TELEMETRY_PAYLOAD_SIZE 205u
+#define CAR_DIAG_TELEMETRY_PAYLOAD_SIZE 257u
 
 size_t CarDiagTelemetry_Encode(const app_state_snapshot_t *state,
                                uint8_t *payload,

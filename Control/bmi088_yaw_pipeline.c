@@ -296,6 +296,8 @@ static void Publish(bmi088_yaw_pipeline_t *pipeline, uint32_t now_us)
     output.heading_offset_deg = pipeline->heading_offset_deg;
     output.roll_deg = pipeline->fusion.roll_deg;
     output.pitch_deg = pipeline->fusion.pitch_deg;
+    output.accel_x_mps2 = pipeline->imu.accel_mps2[0];
+    output.gyro_y_dps = pipeline->imu.gyro_dps[1];
     output.gyro_z_dps = pipeline->imu.gyro_dps[2];
     output.gyro_z_nominal_dps = pipeline->imu.gyro_z_nominal_dps;
     output.gyro_z_bias_dps = pipeline->imu.gyro_bias_dps[2];

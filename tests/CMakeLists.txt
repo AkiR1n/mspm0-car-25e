@@ -42,11 +42,13 @@ add_executable(e25_mission_tests
     ../Control/e25_mission.c
     ../Control/e25_corner_detector.c
     ../Control/e25_corner_nav.c
+    ../Control/e25_speed_planner.c
     ../Control/line_observation.c
     ../Control/wrap_math.c
 )
 target_include_directories(e25_mission_tests PRIVATE ../Control)
 target_compile_options(e25_mission_tests PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(e25_mission_tests PRIVATE m)
 
 add_test(NAME e25_mission_tests COMMAND e25_mission_tests)
 

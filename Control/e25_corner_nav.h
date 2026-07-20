@@ -101,6 +101,7 @@ typedef struct {
     float yaw_deg;
     float yaw_unwrapped_deg;
     float gyro_z_dps;
+    float linear_speed_mps;
     uint8_t line_detected;
     uint8_t line_bits;
     float line_position_normalized;
@@ -138,6 +139,8 @@ typedef struct {
     float trigger_yaw_deg;
     float trigger_yaw_unwrapped_deg;
     float turn_command_radps;
+    float rolling_entry_start_speed_mps;
+    float rolling_entry_linear_speed_mps;
     float reacquire_linear_speed_mps;
     float reacquire_command_radps;
     uint8_t line_candidate_active;

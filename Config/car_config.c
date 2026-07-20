@@ -209,6 +209,22 @@ const e25_corner_nav_config_t CAR_E25_CORNER_NAV_CONFIG = {
     .edge_recover_timeout_ms = 1000u,
 };
 
+const e25_speed_planner_config_t CAR_E25_SPEED_PLANNER_CONFIG = {
+    .nominal_marker_distance_m = 0.96f,
+    .marker_distance_min_m = 0.85f,
+    .marker_distance_max_m = 1.08f,
+    .marker_distance_alpha = 0.20f,
+    /* Reserve enough distance for the 4 m/s^3 jerk ramp before the constant
+     * 0.9 m/s^2 comfort deceleration portion. */
+    .braking_margin_m = 0.16f,
+    .entry_speed_mps = 0.26f,
+    .max_accel_mps2 = 1.20f,
+    .max_decel_mps2 = 0.90f,
+    .max_jerk_mps3 = 4.00f,
+    .speed_response_s = 0.18f,
+    .measured_speed_blend = 0.25f,
+};
+
 void CarConfig_GetDefaultTuning(car_tuning_t *tuning)
 {
     if (tuning == 0) {
@@ -232,6 +248,16 @@ void CarConfig_GetDefaultTuning(car_tuning_t *tuning)
             CAR_E25_CORNER_NAV_CONFIG.rolling_turn_radius_m,
         .e25_exit_speed_mps =
             CAR_E25_CORNER_NAV_CONFIG.rolling_exit_speed_mps,
+        .e25_entry_speed_mps =
+            CAR_E25_SPEED_PLANNER_CONFIG.entry_speed_mps,
+        .e25_comfort_decel_mps2 =
+            CAR_E25_SPEED_PLANNER_CONFIG.max_decel_mps2,
+        .e25_max_jerk_mps3 =
+            CAR_E25_SPEED_PLANNER_CONFIG.max_jerk_mps3,
+        .e25_marker_distance_m =
+            CAR_E25_SPEED_PLANNER_CONFIG.nominal_marker_distance_m,
+        .e25_braking_margin_m =
+            CAR_E25_SPEED_PLANNER_CONFIG.braking_margin_m,
         .revision = 0u,
     };
 }

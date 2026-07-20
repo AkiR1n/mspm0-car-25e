@@ -5,6 +5,7 @@
 #include "e25_corner_detector.h"
 #include "e25_corner_nav.h"
 #include "e25_mission.h"
+#include "e25_speed_planner.h"
 #include "line_observation.h"
 
 static e25_mission_config_t MakeConfig(void)
@@ -1548,6 +1549,130 @@ static void TestFourCornerPipelineRearmsAndFinishes(void)
     assert(mission.output.finish_event != 0u);
 }
 
+static e25_speed_planner_config_t MakeSpeedPlannerConfig(void)
+{
+    const e25_speed_planner_config_t config = {
+        .nominal_marker_distance_m = 0.96f,
+        .marker_distance_min_m = 0.85f,
+        .marker_distance_max_m = 1.08f,
+        .marker_distance_alpha = 0.20f,
+        .braking_margin_m = 0.16f,
+        .entry_speed_mps = 0.26f,
+        .max_accel_mps2 = 1.20f,
+        .max_decel_mps2 = 0.90f,
+        .max_jerk_mps3 = 4.00f,
+        .speed_response_s = 0.18f,
+        .measured_speed_blend = 0.25f,
+    };
+    return config;
+}
+
+static void TestSpeedPlannerBoundsAccelerationAndJerk(void)
+{
+    const e25_speed_planner_config_t config = MakeSpeedPlannerConfig();
+    e25_speed_planner_t planner;
+    float distance_m = 0.0f;
+    float previous_acceleration = 0.0f;
+
+    E25SpeedPlanner_Init(&planner, &config);
+    E25SpeedPlanner_Reset(&planner, 0.0f);
+    for (unsigned sample = 0u; sample < 100u; ++sample) {
+        const float speed = E25SpeedPlanner_Update(
+            &planner, 0u, distance_m, 0.75f,
+            planner.output.speed_mps, 0.02f);
+        const float acceleration_delta =
+            planner.output.acceleration_mps2 - previous_acceleration;
+
+        assert(speed >= 0.0f);
+        assert(speed <= 0.75001f);
+        assert(planner.output.acceleration_mps2 <= 1.20001f);
+        assert(planner.output.acceleration_mps2 >= -0.90001f);
+        assert(fabsf(acceleration_delta) <= 0.08001f);
+        assert(fabsf(planner.output.jerk_mps3) <= 4.0001f);
+        previous_acceleration = planner.output.acceleration_mps2;
+        distance_m += speed * 0.02f;
+    }
+}
+
+static void TestSpeedPlannerReachesEntryBandWithoutUndershoot(void)
+{
+    const e25_speed_planner_config_t config = MakeSpeedPlannerConfig();
+    e25_speed_planner_t planner;
+    float distance_m = 0.0f;
+    uint8_t reached_entry_speed = 0u;
+
+    E25SpeedPlanner_Init(&planner, &config);
+    E25SpeedPlanner_Reset(&planner, 0.0f);
+    for (unsigned sample = 0u; sample < 500u && distance_m < 0.96f;
+         ++sample) {
+        const float measured_speed = planner.output.speed_mps * 0.98f;
+        const float speed = E25SpeedPlanner_Update(
+            &planner, 0u, distance_m, 0.75f,
+            measured_speed, 0.02f);
+
+        if (speed >= config.entry_speed_mps) {
+            reached_entry_speed = 1u;
+        }
+        if (reached_entry_speed != 0u) {
+            assert(speed >= config.entry_speed_mps - 1e-5f);
+        }
+        distance_m += speed * 0.02f;
+    }
+    assert(distance_m >= 0.92f);
+    assert(planner.output.braking_active != 0u);
+    assert(planner.output.speed_mps >= 0.26f - 1e-4f);
+    assert(planner.output.speed_mps <= 0.30f);
+}
+
+static void TestSpeedPlannerLearnsBoundedPerSegmentDistance(void)
+{
+    const e25_speed_planner_config_t config = MakeSpeedPlannerConfig();
+    e25_speed_planner_t planner;
+
+    E25SpeedPlanner_Init(&planner, &config);
+    E25SpeedPlanner_NoteMarker(&planner, 2u, 1.04f);
+    assert(fabsf(planner.marker_distance_m[2] - 0.976f) < 1e-5f);
+    E25SpeedPlanner_NoteMarker(&planner, 2u, 2.0f);
+    assert(fabsf(planner.marker_distance_m[2] - 0.9968f) < 1e-4f);
+    assert(fabsf(planner.marker_distance_m[1] - 0.96f) < 1e-5f);
+
+    E25SpeedPlanner_Reset(&planner, 0.12f);
+    assert(E25SpeedPlanner_Update(&planner,
+                                  0u,
+                                  0.90f,
+                                  0.12f,
+                                  0.12f,
+                                  0.02f) <= 0.12001f);
+}
+
+static void TestRollingEntryPreservesLinearSpeedContinuity(void)
+{
+    const e25_corner_nav_config_t config = MakeRollingCornerNavConfig();
+    e25_corner_nav_t navigation;
+    e25_corner_nav_input_t input =
+        MakeCornerNavInput(0u, 0.0f, 0.0f, 0.0f);
+
+    E25CornerNav_Init(&navigation, &config);
+    input.linear_speed_mps = 0.28f;
+    input.corner_trigger = 1u;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_ADVANCE);
+    assert(fabsf(navigation.output.linear_speed_mps - 0.28f) < 1e-5f);
+
+    input.corner_trigger = 0u;
+    input.now_ms = config.rolling_entry_ramp_ms / 2u;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.linear_speed_mps < 0.28f);
+    assert(navigation.output.linear_speed_mps >
+           config.rolling_turn_speed_mps);
+
+    input.now_ms = config.rolling_entry_ramp_ms;
+    E25CornerNav_Step(&navigation, &input);
+    assert(navigation.output.state == E25_CORNER_NAV_TURN_LEFT);
+    assert(fabsf(navigation.output.linear_speed_mps -
+                 config.rolling_turn_speed_mps) < 1e-5f);
+}
+
 int main(void)
 {
     TestOneToFiveLapsAndSingleFinish();
@@ -1574,6 +1699,10 @@ int main(void)
     TestCornerNavigationRejectsEarlyCenteredLine();
     TestCornerNavigationHandsOffStableCentralNeighbor();
     TestFourCornerPipelineRearmsAndFinishes();
+    TestSpeedPlannerBoundsAccelerationAndJerk();
+    TestSpeedPlannerReachesEntryBandWithoutUndershoot();
+    TestSpeedPlannerLearnsBoundedPerSegmentDistance();
+    TestRollingEntryPreservesLinearSpeedContinuity();
     puts("E25 mission tests passed");
     return 0;
 }

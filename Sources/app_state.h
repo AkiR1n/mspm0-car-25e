@@ -8,6 +8,7 @@
 #include "chassis.h"
 #include "e25_mission.h"
 #include "e25_corner_nav.h"
+#include "e25_speed_planner.h"
 #include "lateral_controller.h"
 
 typedef enum {
@@ -83,6 +84,7 @@ typedef struct {
     lateral_controller_output_t lateral;
     e25_mission_output_t e25;
     e25_corner_nav_output_t e25_navigation;
+    e25_speed_planner_output_t e25_speed_planner;
     car_tuning_t tuning;
     uint32_t uptime_ms;
     uint32_t control_stop_count;
@@ -114,6 +116,8 @@ void AppState_PublishLateral(
     const lateral_controller_output_t *lateral);
 void AppState_PublishE25(const e25_mission_output_t *output);
 void AppState_PublishE25Navigation(const e25_corner_nav_output_t *output);
+void AppState_PublishE25SpeedPlanner(
+    const e25_speed_planner_output_t *output);
 void AppState_PublishTuning(const car_tuning_t *tuning);
 void AppState_SetLastEvent(uint32_t event);
 void AppState_GetSnapshot(app_state_snapshot_t *snapshot);

@@ -103,6 +103,14 @@ static void TestCarTelemetryLayout(void)
     state.e25_navigation.reacquire_gate_flags = 0x3Fu;
     state.e25_navigation.reacquire_line_evidence_ms = 40u;
     state.e25_navigation.reacquire_gyro_evidence_ms = 20u;
+    state.imu.pitch_deg = 2.5f;
+    state.imu.gyro_y_dps = -4.0f;
+    state.imu.accel_x_mps2 = -0.8f;
+    state.e25_speed_planner.speed_limit_mps = 0.31f;
+    state.e25_speed_planner.acceleration_mps2 = -0.9f;
+    state.e25_speed_planner.jerk_mps3 = 4.0f;
+    state.e25_speed_planner.remaining_distance_m = 0.12f;
+    state.e25_speed_planner.expected_marker_distance_m = 0.96f;
     state.control.left_measured_mps = 0.12f;
     state.tuning.line_kp = 0.6f;
     state.tuning.line_ki = 0.01f;
@@ -118,6 +126,11 @@ static void TestCarTelemetryLayout(void)
     state.tuning.e25_turn_speed_mps = 0.20f;
     state.tuning.e25_turn_radius_m = 0.075f;
     state.tuning.e25_exit_speed_mps = 0.12f;
+    state.tuning.e25_entry_speed_mps = 0.26f;
+    state.tuning.e25_comfort_decel_mps2 = 0.90f;
+    state.tuning.e25_max_jerk_mps3 = 4.0f;
+    state.tuning.e25_marker_distance_m = 0.96f;
+    state.tuning.e25_braking_margin_m = 0.16f;
     state.tuning.revision = 42u;
     state.lateral.front_offset_m = 0.025f;
     state.lateral.compensated_offset_m = 0.012f;
@@ -171,6 +184,19 @@ static void TestCarTelemetryLayout(void)
     assert(payload[200] == 0x3Fu);
     assert(ReadU16(&payload[201]) == 40u);
     assert(ReadU16(&payload[203]) == 20u);
+    assert(fabsf(ReadFloat(&payload[205]) - 2.5f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[209]) + 4.0f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[213]) + 0.8f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[217]) - 0.31f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[221]) + 0.9f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[225]) - 4.0f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[229]) - 0.12f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[233]) - 0.96f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[237]) - 0.26f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[241]) - 0.90f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[245]) - 4.0f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[249]) - 0.96f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[253]) - 0.16f) < 1e-6f);
 }
 
 int main(void)

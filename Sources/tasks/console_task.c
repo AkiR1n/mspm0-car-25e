@@ -234,7 +234,10 @@ static void PrintTuning(void)
         "line_lookahead=%.6f line_max_heading_deg=%.6f "
         "right_fwd_scale=%.6f "
         "e25_cruise=%.6f e25_turn_speed=%.6f "
-        "e25_turn_radius=%.6f e25_exit_speed=%.6f volatile=1\r\n",
+        "e25_turn_radius=%.6f e25_exit_speed=%.6f "
+        "e25_entry_speed=%.6f e25_comfort_decel=%.6f "
+        "e25_max_jerk=%.6f e25_marker_distance=%.6f "
+        "e25_braking_margin=%.6f volatile=1\r\n",
         (unsigned long)active.revision,
         (unsigned long)requested.revision,
         (double)active.line_kp,
@@ -250,7 +253,12 @@ static void PrintTuning(void)
         (double)active.e25_cruise_speed_mps,
         (double)active.e25_turn_speed_mps,
         (double)active.e25_turn_radius_m,
-        (double)active.e25_exit_speed_mps);
+        (double)active.e25_exit_speed_mps,
+        (double)active.e25_entry_speed_mps,
+        (double)active.e25_comfort_decel_mps2,
+        (double)active.e25_max_jerk_mps3,
+        (double)active.e25_marker_distance_m,
+        (double)active.e25_braking_margin_m);
 }
 
 static void HandleTuningSet(const char *text)
@@ -281,7 +289,9 @@ static void HandleTuningSet(const char *text)
             "line_gyro_damping|line_heading_kp|line_sensor_pitch_mm|"
             "line_lookahead|line_max_heading_deg|right_fwd_scale|"
             "e25_cruise|e25_turn_speed|e25_turn_radius|"
-            "e25_exit_speed\r\n");
+            "e25_exit_speed|e25_entry_speed|e25_comfort_decel|"
+            "e25_max_jerk|e25_marker_distance|"
+            "e25_braking_margin\r\n");
         return;
     }
     if (AppState_IsTuningAllowed() == 0u) {

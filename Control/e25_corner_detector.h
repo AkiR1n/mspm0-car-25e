@@ -34,6 +34,7 @@ typedef struct {
     uint32_t last_event_ms;
     float started_distance_m;
     float last_event_distance_m;
+    float last_event_segment_distance_m;
     float distance_since_reference_m;
     uint32_t event_count;
     uint8_t marker_seen_mask;
@@ -53,6 +54,8 @@ uint8_t E25CornerDetector_Update(e25_corner_detector_t *detector,
 uint8_t E25CornerDetector_IsApproaching(
     const e25_corner_detector_t *detector);
 uint8_t E25CornerDetector_SearchExpired(
+    const e25_corner_detector_t *detector);
+float E25CornerDetector_LastEventSegmentDistance(
     const e25_corner_detector_t *detector);
 float E25CornerDetector_LimitSpeed(
     const e25_corner_detector_t *detector,

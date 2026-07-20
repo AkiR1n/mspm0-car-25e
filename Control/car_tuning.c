@@ -34,6 +34,16 @@ static const tuning_field_info_t k_field_info[CAR_TUNING_FIELD_COUNT] = {
         "e25_turn_radius", 0.065f, 0.20f},
     [CAR_TUNING_FIELD_E25_EXIT_SPEED] = {
         "e25_exit_speed", 0.05f, 0.30f},
+    [CAR_TUNING_FIELD_E25_ENTRY_SPEED] = {
+        "e25_entry_speed", 0.20f, 0.35f},
+    [CAR_TUNING_FIELD_E25_COMFORT_DECEL] = {
+        "e25_comfort_decel", 0.40f, 1.50f},
+    [CAR_TUNING_FIELD_E25_MAX_JERK] = {
+        "e25_max_jerk", 1.00f, 8.00f},
+    [CAR_TUNING_FIELD_E25_MARKER_DISTANCE] = {
+        "e25_marker_distance", 0.88f, 1.05f},
+    [CAR_TUNING_FIELD_E25_BRAKING_MARGIN] = {
+        "e25_braking_margin", 0.05f, 0.25f},
 };
 
 static uint8_t ValueInBounds(car_tuning_field_t field, float value)
@@ -79,8 +89,22 @@ uint8_t CarTuning_IsValid(const car_tuning_t *tuning)
                            tuning->e25_turn_radius_m) != 0u) &&
             (ValueInBounds(CAR_TUNING_FIELD_E25_EXIT_SPEED,
                            tuning->e25_exit_speed_mps) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_E25_ENTRY_SPEED,
+                           tuning->e25_entry_speed_mps) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_E25_COMFORT_DECEL,
+                           tuning->e25_comfort_decel_mps2) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_E25_MAX_JERK,
+                           tuning->e25_max_jerk_mps3) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_E25_MARKER_DISTANCE,
+                           tuning->e25_marker_distance_m) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_E25_BRAKING_MARGIN,
+                           tuning->e25_braking_margin_m) != 0u) &&
             (tuning->e25_exit_speed_mps <=
              tuning->e25_turn_speed_mps) &&
+            (tuning->e25_entry_speed_mps >=
+             tuning->e25_turn_speed_mps) &&
+            (tuning->e25_braking_margin_m <
+             tuning->e25_marker_distance_m) &&
             ((tuning->e25_turn_speed_mps /
               tuning->e25_turn_radius_m) <= 3.40f))
                ? 1u
@@ -177,6 +201,21 @@ uint8_t CarTuning_SetValue(car_tuning_t *tuning,
         break;
     case CAR_TUNING_FIELD_E25_EXIT_SPEED:
         candidate.e25_exit_speed_mps = value;
+        break;
+    case CAR_TUNING_FIELD_E25_ENTRY_SPEED:
+        candidate.e25_entry_speed_mps = value;
+        break;
+    case CAR_TUNING_FIELD_E25_COMFORT_DECEL:
+        candidate.e25_comfort_decel_mps2 = value;
+        break;
+    case CAR_TUNING_FIELD_E25_MAX_JERK:
+        candidate.e25_max_jerk_mps3 = value;
+        break;
+    case CAR_TUNING_FIELD_E25_MARKER_DISTANCE:
+        candidate.e25_marker_distance_m = value;
+        break;
+    case CAR_TUNING_FIELD_E25_BRAKING_MARGIN:
+        candidate.e25_braking_margin_m = value;
         break;
     case CAR_TUNING_FIELD_COUNT:
     default:

@@ -132,15 +132,6 @@ static float ClampFloat(float value, float minimum, float maximum)
     return value;
 }
 
-static float SlewToward(float current,
-                        float target,
-                        float maximum_delta)
-{
-    return current + ClampFloat(target - current,
-                                -maximum_delta,
-                                maximum_delta);
-}
-
 static float WrapAngleDeg(float angle_deg)
 {
     while (angle_deg > 180.0f) {
@@ -154,10 +145,14 @@ static float WrapAngleDeg(float angle_deg)
 
 static void ApplyTuning(const car_tuning_t *tuning,
                         e25_mission_t *e25_mission,
-                        e25_corner_nav_t *e25_navigation)
+                        e25_corner_nav_t *e25_navigation,
+                        e25_speed_planner_t *e25_speed_planner)
 {
+    e25_speed_planner_config_t speed_planner_config;
+
     if ((CarTuning_IsValid(tuning) == 0u) ||
-        (e25_mission == NULL) || (e25_navigation == NULL)) {
+        (e25_mission == NULL) || (e25_navigation == NULL) ||
+        (e25_speed_planner == NULL)) {
         return;
     }
     ChassisSystem_SetRightForwardScale(tuning->right_forward_scale);
@@ -168,8 +163,21 @@ static void ApplyTuning(const car_tuning_t *tuning,
         tuning->e25_turn_radius_m;
     e25_navigation->config.rolling_exit_speed_mps =
         tuning->e25_exit_speed_mps;
+    e25_speed_planner->config.entry_speed_mps =
+        tuning->e25_entry_speed_mps;
+    e25_speed_planner->config.max_decel_mps2 =
+        tuning->e25_comfort_decel_mps2;
+    e25_speed_planner->config.max_jerk_mps3 =
+        tuning->e25_max_jerk_mps3;
+    e25_speed_planner->config.nominal_marker_distance_m =
+        tuning->e25_marker_distance_m;
+    e25_speed_planner->config.braking_margin_m =
+        tuning->e25_braking_margin_m;
     E25Mission_Reset(e25_mission);
     E25CornerNav_Reset(e25_navigation);
+    speed_planner_config = e25_speed_planner->config;
+    E25SpeedPlanner_Init(e25_speed_planner,
+                         &speed_planner_config);
 }
 
 static void InitE25CornerDetector(e25_corner_detector_t *detector,
@@ -188,18 +196,21 @@ void AppTask(void *argument) {
     e25_mission_t e25_mission;
     e25_corner_detector_t e25_corner;
     e25_corner_nav_t e25_navigation;
+    e25_speed_planner_t e25_speed_planner;
     e25_corner_nav_state_t last_e25_navigation_state;
     uint32_t last_e25_start_sequence = 0u;
     uint32_t last_e25_reset_sequence = 0u;
     uint32_t last_tuning_revision;
     car_tuning_t active_tuning;
     float e25_route_yaw_origin_deg = 0.0f;
-    float e25_profile_speed_mps = 0.0f;
     uint8_t e25_route_yaw_valid = 0u;
 
     (void)argument;
     E25Mission_Init(&e25_mission, &CAR_E25_MISSION_CONFIG);
     E25CornerNav_Init(&e25_navigation, &CAR_E25_CORNER_NAV_CONFIG);
+    E25SpeedPlanner_Init(&e25_speed_planner,
+                         &CAR_E25_SPEED_PLANNER_CONFIG);
+    E25SpeedPlanner_Reset(&e25_speed_planner, 0.0f);
     CarConfig_GetDefaultTuning(&active_tuning);
     active_tuning.revision = AppState_RequestTuning(&active_tuning);
     last_tuning_revision = active_tuning.revision;
@@ -261,7 +272,7 @@ void AppTask(void *argument) {
             if ((active_mode == APP_MODE_E25) &&
                 (requested_mode != APP_MODE_E25)) {
                 E25CornerNav_Reset(&e25_navigation);
-                e25_profile_speed_mps = 0.0f;
+                E25SpeedPlanner_Reset(&e25_speed_planner, 0.0f);
                 last_e25_navigation_state = e25_navigation.output.state;
                 AppState_PublishE25Navigation(&e25_navigation.output);
             }
@@ -280,7 +291,7 @@ void AppTask(void *argument) {
                                       now_ms,
                                       distance_m);
                 E25CornerNav_Reset(&e25_navigation);
-                e25_profile_speed_mps = 0.0f;
+                E25SpeedPlanner_Reset(&e25_speed_planner, 0.0f);
                 last_e25_navigation_state = e25_navigation.output.state;
                 AppState_PublishE25Navigation(&e25_navigation.output);
                 entered_e25 = 1u;
@@ -296,7 +307,8 @@ void AppTask(void *argument) {
             (CarTuning_IsValid(&request.tuning) != 0u)) {
             ApplyTuning(&request.tuning,
                         &e25_mission,
-                        &e25_navigation);
+                        &e25_navigation,
+                        &e25_speed_planner);
             active_tuning = request.tuning;
             last_tuning_revision = active_tuning.revision;
             AppState_PublishTuning(&active_tuning);
@@ -317,7 +329,7 @@ void AppTask(void *argument) {
                                       now_ms,
                                       distance_m);
                 E25CornerNav_Reset(&e25_navigation);
-                e25_profile_speed_mps = 0.0f;
+                E25SpeedPlanner_Reset(&e25_speed_planner, 0.0f);
                 last_e25_navigation_state = e25_navigation.output.state;
                 AppState_PublishE25Navigation(&e25_navigation.output);
                 e25_route_yaw_valid = 0u;
@@ -340,7 +352,7 @@ void AppTask(void *argument) {
                     e25_route_yaw_origin_deg = state.imu.yaw_deg;
                     e25_route_yaw_valid = 1u;
                     E25CornerNav_Reset(&e25_navigation);
-                    e25_profile_speed_mps = 0.0f;
+                    E25SpeedPlanner_Reset(&e25_speed_planner, 0.0f);
                     last_e25_navigation_state =
                         e25_navigation.output.state;
                     AppState_PublishE25Navigation(&e25_navigation.output);
@@ -421,6 +433,14 @@ void AppTask(void *argument) {
                                              distance_m,
                                              state.sensors.line_detected,
                                              state.sensors.line_bits);
+                if (corner_trigger != 0u) {
+                    E25SpeedPlanner_NoteMarker(
+                        &e25_speed_planner,
+                        (uint8_t)(e25_mission.output.total_vertices %
+                                  E25_SPEED_PLANNER_SEGMENT_COUNT),
+                        E25CornerDetector_LastEventSegmentDistance(
+                            &e25_corner));
+                }
             }
 #endif
             if (e25_mission.output.state == E25_MISSION_RUNNING) {
@@ -430,6 +450,8 @@ void AppTask(void *argument) {
                     .yaw_deg = state.imu.yaw_deg,
                     .yaw_unwrapped_deg = state.imu.yaw_unwrapped_deg,
                     .gyro_z_dps = state.imu.gyro_z_dps,
+                    .linear_speed_mps =
+                        e25_speed_planner.output.speed_mps,
                     .line_detected = state.sensors.line_detected,
                     .line_bits = state.sensors.line_bits,
                     .line_position_normalized =
@@ -472,7 +494,6 @@ void AppTask(void *argument) {
                 switch (e25_navigation.output.command) {
                 case E25_CORNER_NAV_COMMAND_LINE: {
                     float target_speed_mps;
-                    float maximum_delta_mps;
                     const uint8_t alignment_active =
                         ((e25_navigation.output.state ==
                           E25_CORNER_NAV_ALIGN_LINE) ||
@@ -491,23 +512,24 @@ void AppTask(void *argument) {
                     target_speed_mps =
                         (alignment_active != 0u)
                             ? e25_navigation.output.linear_speed_mps
-                            : E25CornerDetector_LimitSpeedForTurn(
-                                  &e25_corner,
+                            : E25SpeedPlanner_Update(
+                                  &e25_speed_planner,
+                                  (uint8_t)(
+                                      e25_mission.output.total_vertices %
+                                      E25_SPEED_PLANNER_SEGMENT_COUNT),
+                                  e25_corner.distance_since_reference_m,
                                   e25_mission.output.requested_speed_mps,
-                                  e25_navigation.config
-                                      .rolling_turn_speed_mps);
-                    maximum_delta_mps =
-                        ((target_speed_mps >= e25_profile_speed_mps)
-                             ? CAR_E25_TRACK_ACCEL_MPS2
-                             : CAR_E25_TRACK_DECEL_MPS2) *
-                        dt_s;
-                    e25_profile_speed_mps = SlewToward(
-                        e25_profile_speed_mps,
-                        target_speed_mps,
-                        maximum_delta_mps);
-                    command.v_mps = e25_profile_speed_mps;
+                                  0.5f *
+                                      (fabsf(state.sensors.left_speed_mps) +
+                                       fabsf(state.sensors.right_speed_mps)),
+                                  dt_s);
+                    if (alignment_active != 0u) {
+                        E25SpeedPlanner_Sync(&e25_speed_planner,
+                                             target_speed_mps);
+                    }
+                    command.v_mps = target_speed_mps;
                     if (command.enabled == 0u) {
-                        e25_profile_speed_mps = 0.0f;
+                        E25SpeedPlanner_Reset(&e25_speed_planner, 0.0f);
                         command.v_mps = 0.0f;
                     }
                     command.line_segment_yaw_deg =
@@ -552,7 +574,8 @@ void AppTask(void *argument) {
                         command.type = CHASSIS_COMMAND_TWIST;
                         command.v_mps =
                             e25_navigation.output.linear_speed_mps;
-                        e25_profile_speed_mps = command.v_mps;
+                        E25SpeedPlanner_Sync(&e25_speed_planner,
+                                             command.v_mps);
                         command.w_radps = yaw_command;
                     }
                     break;
@@ -561,19 +584,22 @@ void AppTask(void *argument) {
                     command.type = CHASSIS_COMMAND_TWIST;
                     command.v_mps =
                         e25_navigation.output.linear_speed_mps;
-                    e25_profile_speed_mps = command.v_mps;
+                    E25SpeedPlanner_Sync(&e25_speed_planner,
+                                         command.v_mps);
                     command.w_radps =
                         e25_navigation.output.angular_speed_radps;
                     break;
                 case E25_CORNER_NAV_COMMAND_STOP:
                 default:
-                    e25_profile_speed_mps = 0.0f;
+                    E25SpeedPlanner_Reset(&e25_speed_planner, 0.0f);
                     break;
                 }
             } else {
-                e25_profile_speed_mps = 0.0f;
+                E25SpeedPlanner_Reset(&e25_speed_planner, 0.0f);
             }
 #endif
+            AppState_PublishE25SpeedPlanner(
+                &e25_speed_planner.output);
             break;
         }
         case APP_MODE_BOOT:
