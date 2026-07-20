@@ -79,3 +79,23 @@ Initial acceptance targets are a `10..12 s` lap, 16/16 fault-free corners,
 approximately `90..91 degrees` per turn, no visible forward pitch impulse,
 normal planned deceleration no greater than `0.90 m/s^2`, and planned jerk no
 greater than `4.0 m/s^3`.
+
+The host tests additionally simulate four unequal marker distances (`0.90`,
+`1.04`, `0.94`, and `1.01 m`).  With a representative `0.81 s` turn, the
+selected limits remain inside the requested one-lap time envelope while every
+20 ms step is checked against the acceleration and jerk limits.
+
+## Runtime resource check
+
+The larger diagnostic snapshot exposed that the original OLED task stack had
+no remaining call-chain margin.  The smooth branch allocates 512 words to the
+display task and enables per-task stack high-water reporting.  After boot and
+again after a full lap, run:
+
+```text
+taskstat
+```
+
+The response includes free heap plus `free_words` and `free_bytes` for every
+live task.  A zero display, app, or console high-water result fails static
+acceptance and the vehicle must not be started.
