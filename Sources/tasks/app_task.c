@@ -473,6 +473,13 @@ void AppTask(void *argument) {
                 case E25_CORNER_NAV_COMMAND_LINE: {
                     float target_speed_mps;
                     float maximum_delta_mps;
+                    const uint8_t alignment_active =
+                        ((e25_navigation.output.state ==
+                          E25_CORNER_NAV_ALIGN_LINE) ||
+                         (e25_navigation.output.state ==
+                          E25_CORNER_NAV_EDGE_RECOVER))
+                            ? 1u
+                            : 0u;
 
                     command.enabled =
                         ((line_tracking_valid != 0u) &&
@@ -481,9 +488,14 @@ void AppTask(void *argument) {
                             ? 1u
                             : 0u;
                     command.type = CHASSIS_COMMAND_LINE;
-                    target_speed_mps = E25CornerDetector_LimitSpeed(
-                        &e25_corner,
-                        e25_mission.output.requested_speed_mps);
+                    target_speed_mps =
+                        (alignment_active != 0u)
+                            ? e25_navigation.output.linear_speed_mps
+                            : E25CornerDetector_LimitSpeedForTurn(
+                                  &e25_corner,
+                                  e25_mission.output.requested_speed_mps,
+                                  e25_navigation.config
+                                      .rolling_turn_speed_mps);
                     maximum_delta_mps =
                         ((target_speed_mps >= e25_profile_speed_mps)
                              ? CAR_E25_TRACK_ACCEL_MPS2
@@ -502,7 +514,10 @@ void AppTask(void *argument) {
                         WrapAngleDeg(
                             e25_route_yaw_origin_deg +
                             90.0f *
-                                (float)e25_mission.output.total_vertices);
+                                (float)(e25_mission.output.total_vertices +
+                                        ((alignment_active != 0u)
+                                             ? 1u
+                                             : 0u)));
                     command.line_segment_yaw_valid =
                         e25_route_yaw_valid;
                     break;

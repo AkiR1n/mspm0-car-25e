@@ -77,7 +77,7 @@ Result:
 
 - Four laps and 16/16 corners completed without a mission or navigation fault.
 - Lap completion times: approximately `10.90`, `10.42`, `10.61`, `10.72 s`.
-- Fourteen handoffs used OUT4 (`0x08`); the other two used `0x18` and `0x10`.
+- Thirteen handoffs used OUT4 (`0x08`), two used `0x18`, and one used `0x10`.
 - No handoff used the rejected `0x02/0x03` patterns.
 - Mean completed turn: `88.55 degrees`.
 - Stop response: `0.404 s`; coast: `30.5 mm`.

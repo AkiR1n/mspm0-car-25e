@@ -10,6 +10,8 @@ typedef enum {
     E25_CORNER_NAV_TURN_LEFT,
     E25_CORNER_NAV_REACQUIRE,
     E25_CORNER_NAV_FAULT,
+    E25_CORNER_NAV_ALIGN_LINE,
+    E25_CORNER_NAV_EDGE_RECOVER,
 } e25_corner_nav_state_t;
 
 typedef enum {
@@ -29,6 +31,17 @@ typedef enum {
     E25_CORNER_NAV_COMMAND_HEADING,
     E25_CORNER_NAV_COMMAND_TWIST,
 } e25_corner_nav_command_t;
+
+enum {
+    E25_CORNER_NAV_GATE_CENTERED = 1u << 0,
+    E25_CORNER_NAV_GATE_PREQUAL_ANGLE = 1u << 1,
+    E25_CORNER_NAV_GATE_LINE_READY = 1u << 2,
+    E25_CORNER_NAV_GATE_FINAL_ANGLE = 1u << 3,
+    E25_CORNER_NAV_GATE_GYRO_STABLE = 1u << 4,
+    E25_CORNER_NAV_GATE_GYRO_READY = 1u << 5,
+    E25_CORNER_NAV_GATE_FINAL_APPROACH_BOOST = 1u << 6,
+    E25_CORNER_NAV_GATE_LINE_ALIGNMENT_ACTIVE = 1u << 7,
+};
 
 typedef struct {
     float advance_distance_m;
@@ -57,6 +70,9 @@ typedef struct {
     uint8_t reacquire_max_active_sensors;
     float reacquire_position_tolerance;
     uint32_t reacquire_confirm_ms;
+    float reacquire_final_tolerance_deg;
+    float reacquire_final_min_angular_speed_radps;
+    uint32_t reacquire_gyro_confirm_ms;
     float reacquire_max_gyro_dps;
     float reacquire_angular_speed_radps;
     float reacquire_reverse_max_angular_speed_radps;
@@ -72,6 +88,11 @@ typedef struct {
     float reacquire_min_angle_deg;
     float reacquire_max_angle_deg;
     uint32_t reacquire_timeout_ms;
+    float align_line_max_abs_position;
+    float align_line_speed_mps;
+    uint32_t align_line_timeout_ms;
+    float edge_recover_speed_mps;
+    uint32_t edge_recover_timeout_ms;
 } e25_corner_nav_config_t;
 
 typedef struct {
@@ -98,6 +119,9 @@ typedef struct {
     float angular_speed_radps;
     float target_yaw_deg;
     float turn_progress_deg;
+    uint16_t reacquire_line_evidence_ms;
+    uint16_t reacquire_gyro_evidence_ms;
+    uint8_t reacquire_gate_flags;
     uint8_t corner_started_event;
     uint8_t corner_completed_event;
     uint8_t fault_event;
@@ -108,6 +132,7 @@ typedef struct {
     e25_corner_nav_output_t output;
     uint32_t state_started_ms;
     uint32_t line_candidate_since_ms;
+    uint32_t gyro_candidate_since_ms;
     uint32_t last_command_ms;
     float trigger_distance_m;
     float trigger_yaw_deg;
@@ -116,6 +141,7 @@ typedef struct {
     float reacquire_linear_speed_mps;
     float reacquire_command_radps;
     uint8_t line_candidate_active;
+    uint8_t gyro_candidate_active;
     uint8_t reacquire_creep_active;
 } e25_corner_nav_t;
 

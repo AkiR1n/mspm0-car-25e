@@ -100,6 +100,9 @@ static void TestCarTelemetryLayout(void)
     state.e25.phase = 0.625f;
     state.e25_navigation.state = E25_CORNER_NAV_TURN_LEFT;
     state.e25_navigation.fault = E25_CORNER_NAV_FAULT_WRONG_DIRECTION;
+    state.e25_navigation.reacquire_gate_flags = 0x3Fu;
+    state.e25_navigation.reacquire_line_evidence_ms = 40u;
+    state.e25_navigation.reacquire_gyro_evidence_ms = 20u;
     state.control.left_measured_mps = 0.12f;
     state.tuning.line_kp = 0.6f;
     state.tuning.line_ki = 0.01f;
@@ -165,6 +168,9 @@ static void TestCarTelemetryLayout(void)
     assert(fabsf(ReadFloat(&payload[188]) - 0.20f) < 1e-6f);
     assert(fabsf(ReadFloat(&payload[192]) - 0.075f) < 1e-6f);
     assert(fabsf(ReadFloat(&payload[196]) - 0.12f) < 1e-6f);
+    assert(payload[200] == 0x3Fu);
+    assert(ReadU16(&payload[201]) == 40u);
+    assert(ReadU16(&payload[203]) == 20u);
 }
 
 int main(void)

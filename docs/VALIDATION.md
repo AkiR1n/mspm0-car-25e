@@ -1075,11 +1075,204 @@ REACQUIRE beyond the confirmation time. Host tests pass 4/4; the image remains
 The four-lap validation is recorded in
 `e25-control-center/logs/e25-four-laps-five-sensor-turn91-radius070-reacquire045-r1.jsonl`.
 It completed all 16 corners without a fault in `43.41 s`. Lap completion times
-were approximately `10.90`, `10.42`, `10.61`, and `10.72 s`. Fourteen corners
-handed off exactly on OUT4 (`0x08`); the remaining two used `0x18` and `0x10`.
+were approximately `10.90`, `10.42`, `10.61`, and `10.72 s`. Thirteen corners
+handed off exactly on OUT4 (`0x08`), two used `0x18`, and one used `0x10`.
 No `0x02/0x03` handoff remained, compared with the majority of corners in the
 wide-tolerance run. Mean turn completion was `88.55 degrees`; stop response
 was `0.404 s` with `30.5 mm` coast. The tighter tolerance added approximately
 `1.10 s` across four laps but eliminated the biased handoff without adding a
 reacquisition timeout. This is the current preferred multi-lap stability
 baseline for later gimbal testing.
+
+On branch `tune/e25-exit-acceleration`, the first post-baseline candidate
+changed only `CAR_E25_TRACK_ACCEL_MPS2` from `1.20` to `1.60 m/s^2`. The
+four-lap run is recorded in
+`e25-control-center/logs/e25-four-laps-baseline-exit-accel160-r1.jsonl`.
+It completed all 16 corners without a fault, but CLI completion increased from
+the baseline's `43.41 s` to `44.64 s`. Mean time from TRACK handoff to
+`0.74 m/s` improved from `0.473 s` to `0.371 s` (about `0.102 s` per segment),
+but total corner time increased from `21.70 s` to `24.19 s`; corner 10 alone
+took `2.53 s`. Thus the intended local acceleration improvement is measured,
+but this run does not improve total lap performance. Visual feedback likewise
+found no useful improvement, so track acceleration was restored to the tagged
+baseline value of `1.20 m/s^2`.
+
+The next isolated trial shortened the original reacquisition confirmation from
+`40 ms` to `20 ms` without changing the rolling geometry. The run is recorded
+in `e25-control-center/logs/e25-four-laps-baseline-reacquire-confirm020-r1.jsonl`.
+It completed 16/16 corners without a fault, but total time increased to
+`46.25 s` and mean corner time increased to `1.635 s`. Only 8 handoffs were
+centered on OUT4 and four completed on OUT3; mean absolute normalized handoff
+position worsened from `1.25` to `3.75` in the raw seven-point scale. Visual
+feedback also found the handoff clearly worse. Global `20 ms` confirmation is
+therefore rejected and the stable `40 ms` spatial confirmation is restored.
+
+The follow-up candidate separates line prequalification from final yaw-rate
+settling. A centered outgoing line inside the broad `88..94 degree` angle
+window must remain valid for `40 ms`. Final handoff then requires the tighter
+`89..93 degree` window and absolute gyro Z at or below `12 degrees/s` for a
+continuous `20 ms`. Line evidence is retained while gyro settles, so this does
+not reintroduce the rejected global `20 ms` shortcut and does not move the
+physical braking point. Diagnostic telemetry now reports gate flags plus line
+and gyro evidence times for log-based verification. Host firmware tests pass
+4/4, control-center tests pass 51/51, and the image uses 104,896 bytes Flash
+and 22,056 bytes SRAM.
+
+The one-lap dynamic validation is recorded in
+`e25-control-center/logs/e25-full-lap-two-stage-gate89-93-line40-gyro20-r1.jsonl`.
+It completed 4/4 corners without a fault and every handoff used centered OUT4.
+Completion angles were `89.33`, `89.43`, `89.17`, and `89.16 degrees`, showing
+that the final angle gate improved angular consistency. However, mean corner
+duration was `1.814 s`, compared with about `1.356 s` in the stable four-lap
+baseline, and the bounded CLI run completed in `12.96 s`. The diagnostic gate
+shows `301..540 ms` of accumulated line evidence but only `20..39 ms` of final
+gyro evidence at handoff. Thus the new gyro hold is not the dominant delay;
+the controller spends excessive time advancing from the broad 88-degree
+prequalification edge to the 89-degree final edge at a very small angular
+command. Keep this result as a diagnostic candidate rather than replacing the
+stable baseline.
+
+The follow-up keeps the same two-stage gate but applies a bounded
+`0.25 rad/s` minimum positive angular command only while the centered line is
+valid between the 88-degree prequalification edge and the 89-degree final
+edge. At the final edge the target still drops immediately to zero and the
+existing 20 ms gyro-stability gate remains mandatory. This is intended to
+remove the measured final-degree crawl without weakening line, angle, or gyro
+confirmation. A dedicated gate flag makes the short boost observable in the
+raw log. Host tests pass 4/4; the image uses 105,000 bytes Flash and 22,056
+bytes SRAM. Dynamic validation remains pending.
+
+The one-lap validation is recorded in
+`e25-control-center/logs/e25-full-lap-final-approach-floor025-r1.jsonl`.
+It completed 4/4 corners without a fault in `12.66 s`; corner completion times
+were `1.506`, `1.212`, `2.452`, and `1.514 s`. The first, second, and fourth
+corners therefore improved over the preceding two-stage trial, while retaining
+completion angles near 90 degrees. The third corner was a separate placement
+outlier: the outgoing line remained on OUT2 and could not satisfy the existing
+position tolerance until it reached OUT3 at `91.64 degrees`. Because the final
+approach floor only activates after a centered pattern is already present, it
+did not cause or mask this delay. Handoffs were `0x18`, `0x18`, `0x04`, and
+`0x0C`; mean turn was `89.91 degrees`. The result supports the bounded final
+approach floor but needs a repeat to distinguish the isolated OUT2 placement
+from a systematic trajectory regression.
+
+The unchanged repeat is recorded in
+`e25-control-center/logs/e25-full-lap-final-approach-floor025-r2.jsonl`.
+It again completed 4/4 corners without a fault, but the third corner again
+remained on OUT2 before eventually handing off on OUT3. Corner durations were
+`1.400`, `1.512`, `2.625`, and `1.507 s`; the third completed at `92.41
+degrees`, while the other corners completed between `89.24` and `90.20
+degrees`. This repeat rejects the assumption that the first OUT2 event was a
+single-run anomaly. It also confirms the final-approach floor is not the cause:
+that floor requires an already accepted central pattern, so it never activates
+while the line remains on OUT2. The next isolated change should retain the
+central handoff tolerance and add a bounded positive angular recovery floor
+for the observed OUT2 condition, rather than accepting the biased handoff.
+
+The recovery is implemented as a symmetric position-based rule rather than a
+third-corner or fixed-sensor exception. While a valid contiguous line is
+outside the central handoff tolerance in the protected `88..94 degree` window,
+positive line position receives at least `+0.25 rad/s` and negative line
+position receives at most `-0.25 rad/s`. Returning to the central band removes
+the recovery floor immediately and preserves the existing two-stage handoff.
+OUT2/OUT6 therefore remain invalid completion patterns. Regressions cover both
+directions, verify both wheels remain forward, verify the angle-window guard,
+and reject unsafe configuration above the reverse-rate limit. Host tests pass
+4/4; the image uses 105,232 bytes Flash and 22,056 bytes SRAM. Dynamic
+validation remains pending.
+
+The first symmetric-recovery run is recorded in
+`e25-control-center/logs/e25-full-lap-symmetric-outer-recovery025-r1.jsonl`.
+It completed 4/4 corners without a fault, but total CLI time was `13.30 s`.
+The recovery condition moved to the fourth corner, proving the rule was not
+corner-specific. It asserted continuously while the line moved from OUT2 to
+OUT2+OUT3, but `0.25 rad/s` required about `0.54 s` and advanced yaw from
+roughly `88.3` to `93.3 degrees`; completion followed on OUT3 at `92.93
+degrees` with a `2.423 s` corner duration. At the `0.18 m/s` exit speed this
+floor corresponds to an approximately `0.72 m` radius and is too weak for a
+timely lateral correction. The isolated R2 candidate raises the symmetric
+floor and reverse clamp to `0.45 rad/s`, retaining forward wheel motion and all
+handoff gates. Dynamic R2 validation remains pending.
+
+The `0.45 rad/s` validation is recorded in
+`e25-control-center/logs/e25-full-lap-symmetric-outer-recovery045-r2.jsonl`.
+The first corner began with the outgoing line on OUT1. Strong recovery moved
+it through OUT2 and OUT2+OUT3 to OUT3, but the floor retriggered on the
+near-boundary OUT2+OUT3 pattern (`|position| = 0.50` versus the `0.45`
+completion tolerance). The resulting overshoot and reversal reached centered
+OUT3 with 60 ms of line evidence only as the unchanged `2.5 s` safety timeout
+expired. The mission stopped safely with `CORNER_NAVIGATION / REACQUIRE_TIMEOUT`.
+To remove this bang-bang boundary behavior without weakening handoff criteria,
+strong recovery now activates only beyond normalized position `0.60`.
+Positions from `0.45` through `0.60` retain the original proportional control.
+Regressions cover the hysteresis boundary and pass 4/4; the image uses 105,280
+bytes Flash and 22,056 bytes SRAM. Dynamic validation remains pending.
+
+The hysteresis validation is recorded in
+`e25-control-center/logs/e25-full-lap-symmetric-outer-recovery045-hyst060-r1.jsonl`.
+It completed 4/4 corners without a fault in `12.74 s`. Corner durations were
+`1.616`, `1.514`, `2.221`, and `1.719 s`; completion angles were `90.12`,
+`89.51`, `92.71`, and `89.61 degrees`. Strong recovery activated only on the
+third corner for about `0.30 s`, moving the pattern from OUT1+OUT2 toward
+OUT2, and did not retrigger on the near-boundary adjacent pattern. Thus the
+hysteresis removed the previous bang-bang timeout and reduced the repeated
+biased-corner delay from `2.45..2.63 s` to `2.22 s`, but did not eliminate it.
+The remaining delay is structural: yaw-only rolling recovery must over-rotate
+to translate a large lateral offset into the central handoff band. Further
+increasing the floor would trade more overshoot for limited time gain. A
+future candidate should separate final yaw settling from low-speed lateral
+alignment rather than increasing this floor again.
+
+The next candidate implements that separation as a three-tier handoff instead
+of applying more yaw-only recovery.  The rolling turn still settles against
+the `91 degree` target and the independent `20 ms` gyro gate.  A valid outgoing
+line is then classified by its seven-point normalized position:
+
+- OUT3..OUT5 (`|position| <= 0.45`) retains the direct, centered handoff.
+- OUT2/OUT6 (`|position| <= 0.80`) enters `ALIGN_LINE` at `0.18 m/s`.
+- OUT1/OUT7 and patterns containing the extreme sensor enter
+  `EDGE_RECOVER` at `0.12 m/s`, then promote to `ALIGN_LINE` after moving
+  inside the near-line band.
+
+Both recovery states run the normal lateral controller against the theoretical
+heading of the next edge.  The mission vertex is deliberately not counted,
+full cruise acceleration is not enabled, and the next corner detector is not
+rearmed until the line is back inside the central band for `40 ms` with angle
+and gyro guards satisfied.  `ALIGN_LINE` and `EDGE_RECOVER` have independent
+`1800 ms` and `1000 ms` fail-safe timeouts and retain the existing
+`35..115 degree` yaw envelope.  Navigation state codes `6` and `7` plus the
+existing gate telemetry make the new path visible in CLI and web logs without
+changing the established state codes used by the analyzer.  Host firmware
+tests pass 4/4, control-center tests pass 51/51, the production web build
+passes, and the firmware image uses 106,152 bytes Flash and 22,056 bytes SRAM.
+Dynamic validation is pending.
+
+The first one-lap dynamic validation is recorded in
+`e25-control-center/logs/e25-full-lap-tiered-handoff-v1-r1.jsonl`.  It
+completed 4/4 corners without a mission or navigation fault and the bounded
+CLI run finished in `15.75 s`, after which the runtime tuning was restored to
+the safe defaults.  All four corners entered a recovery tier: corners 1 and 4
+entered `EDGE_RECOVER` on `0x03`, while corners 2 and 3 entered `ALIGN_LINE`
+on `0x02`.  They completed on `0x08`, `0x04`, `0x0C`, and `0x0C`, confirming
+that the hierarchy recovered every biased placement before counting the
+vertex.  Corner durations were `2.924`, `2.172`, `2.507`, and `2.728 s`; final
+turns were `93.57`, `93.93`, `92.74`, and `93.42 degrees`.  The line-alignment
+portion alone took approximately `1.21`, `0.71`, `0.99`, and `1.11 s`, with an
+additional `0.20 s` edge tier on corners 1 and 4.  Functionally the candidate
+is safe and deterministic, but it is not a performance baseline: waiting for
+the strict yaw gate leaves every outgoing line on OUT1/OUT2, and the low-speed
+lateral alignment then adds substantially more time than the prior stable
+handoff.  Visual smoothness and placement feedback are required before the
+next isolated change.
+
+The unchanged repeat is recorded in
+`e25-control-center/logs/e25-full-lap-tiered-handoff-v1-r2.jsonl`.  It again
+completed 4/4 corners without a fault, but finished in `12.95 s`.  Only the
+first corner needed recovery (`0x03 -> EDGE_RECOVER -> 0x02 -> ALIGN_LINE`);
+the remaining three completed directly in REACQUIRE on `0x04`, `0x08`, and
+`0x04`.  Corner durations were `2.519`, `1.616`, `1.414`, and `1.415 s`, and
+turns were `93.75`, `89.27`, `89.49`, and `89.63 degrees`.  Compared with R1,
+the same firmware can therefore range from every corner needing lateral
+alignment to only the first corner needing it.  The tier logic behaves as
+designed when invoked, but the incoming/turn placement that decides whether
+it is invoked is not yet repeatable enough to make this candidate a baseline.

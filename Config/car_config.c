@@ -150,9 +150,10 @@ const e25_corner_detector_config_t CAR_E25_CORNER_CONFIG = {
     .search_end_distance_m = 1.10f,
     .approach_ramp_distance_m = 0.25f,
     .approach_speed_mps = 0.35f,
-    .final_approach_start_distance_m = 0.92f,
-    .final_approach_ramp_distance_m = 0.04f,
-    /* Preserve placement control while recovering straight-line time. */
+    /* Begin matching the rolling-turn speed before the earliest observed
+     * marker so motor lag cannot carry the axle beyond the vertex. */
+    .final_approach_start_distance_m = 0.84f,
+    .final_approach_ramp_distance_m = 0.08f,
     .final_approach_speed_mps = 0.30f,
 };
 
@@ -183,6 +184,9 @@ const e25_corner_nav_config_t CAR_E25_CORNER_NAV_CONFIG = {
     .reacquire_max_active_sensors = 3u,
     .reacquire_position_tolerance = 0.45f,
     .reacquire_confirm_ms = 40u,
+    .reacquire_final_tolerance_deg = 2.0f,
+    .reacquire_final_min_angular_speed_radps = 0.25f,
+    .reacquire_gyro_confirm_ms = 20u,
     .reacquire_max_gyro_dps = 12.0f,
     .reacquire_angular_speed_radps = 1.40f,
     .reacquire_reverse_max_angular_speed_radps = 0.30f,
@@ -198,6 +202,11 @@ const e25_corner_nav_config_t CAR_E25_CORNER_NAV_CONFIG = {
     .reacquire_min_angle_deg = 35.0f,
     .reacquire_max_angle_deg = 115.0f,
     .reacquire_timeout_ms = 2500u,
+    .align_line_max_abs_position = 0.80f,
+    .align_line_speed_mps = 0.18f,
+    .align_line_timeout_ms = 1800u,
+    .edge_recover_speed_mps = 0.12f,
+    .edge_recover_timeout_ms = 1000u,
 };
 
 void CarConfig_GetDefaultTuning(car_tuning_t *tuning)
