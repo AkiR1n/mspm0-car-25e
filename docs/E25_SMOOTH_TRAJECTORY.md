@@ -92,8 +92,9 @@ no remaining call-chain margin.  The smooth branch allocates 512 words to the
 display task and enables per-task stack high-water reporting.  After boot and
 again after a full lap, run:
 
-```text
-taskstat
+```sh
+cd /home/aki/CAR_2025/e25-control-center
+.venv/bin/e25ctl taskstat
 ```
 
 The response includes free heap plus `free_words` and `free_bytes` for every
