@@ -132,6 +132,15 @@ static float ClampFloat(float value, float minimum, float maximum)
     return value;
 }
 
+static float SlewToward(float current,
+                        float target,
+                        float maximum_delta)
+{
+    return current + ClampFloat(target - current,
+                                -maximum_delta,
+                                maximum_delta);
+}
+
 static float WrapAngleDeg(float angle_deg)
 {
     while (angle_deg > 180.0f) {
@@ -144,14 +153,32 @@ static float WrapAngleDeg(float angle_deg)
 }
 
 static void ApplyTuning(const car_tuning_t *tuning,
-                        e25_mission_t *e25_mission)
+                        e25_mission_t *e25_mission,
+                        e25_corner_nav_t *e25_navigation)
 {
-    if ((CarTuning_IsValid(tuning) == 0u) || (e25_mission == NULL)) {
+    if ((CarTuning_IsValid(tuning) == 0u) ||
+        (e25_mission == NULL) || (e25_navigation == NULL)) {
         return;
     }
     ChassisSystem_SetRightForwardScale(tuning->right_forward_scale);
     e25_mission->config.cruise_speed_mps = tuning->e25_cruise_speed_mps;
+    e25_navigation->config.rolling_turn_speed_mps =
+        tuning->e25_turn_speed_mps;
+    e25_navigation->config.rolling_turn_radius_m =
+        tuning->e25_turn_radius_m;
+    e25_navigation->config.rolling_exit_speed_mps =
+        tuning->e25_exit_speed_mps;
     E25Mission_Reset(e25_mission);
+    E25CornerNav_Reset(e25_navigation);
+}
+
+static void InitE25CornerDetector(e25_corner_detector_t *detector,
+                                  uint32_t now_ms,
+                                  float distance_m)
+{
+    e25_corner_detector_config_t config = CAR_E25_CORNER_CONFIG;
+
+    E25CornerDetector_Init(detector, &config, now_ms, distance_m);
 }
 
 void AppTask(void *argument) {
@@ -167,6 +194,7 @@ void AppTask(void *argument) {
     uint32_t last_tuning_revision;
     car_tuning_t active_tuning;
     float e25_route_yaw_origin_deg = 0.0f;
+    float e25_profile_speed_mps = 0.0f;
     uint8_t e25_route_yaw_valid = 0u;
 
     (void)argument;
@@ -233,6 +261,7 @@ void AppTask(void *argument) {
             if ((active_mode == APP_MODE_E25) &&
                 (requested_mode != APP_MODE_E25)) {
                 E25CornerNav_Reset(&e25_navigation);
+                e25_profile_speed_mps = 0.0f;
                 last_e25_navigation_state = e25_navigation.output.state;
                 AppState_PublishE25Navigation(&e25_navigation.output);
             }
@@ -247,11 +276,11 @@ void AppTask(void *argument) {
                                      request.e25_target_laps,
                                      now_ms,
                                      distance_m);
-                E25CornerDetector_Init(&e25_corner,
-                                       &CAR_E25_CORNER_CONFIG,
-                                       now_ms,
-                                       distance_m);
+                InitE25CornerDetector(&e25_corner,
+                                      now_ms,
+                                      distance_m);
                 E25CornerNav_Reset(&e25_navigation);
+                e25_profile_speed_mps = 0.0f;
                 last_e25_navigation_state = e25_navigation.output.state;
                 AppState_PublishE25Navigation(&e25_navigation.output);
                 entered_e25 = 1u;
@@ -265,7 +294,9 @@ void AppTask(void *argument) {
             (fabsf(state.sensors.left_speed_mps) < 0.01f) &&
             (fabsf(state.sensors.right_speed_mps) < 0.01f) &&
             (CarTuning_IsValid(&request.tuning) != 0u)) {
-            ApplyTuning(&request.tuning, &e25_mission);
+            ApplyTuning(&request.tuning,
+                        &e25_mission,
+                        &e25_navigation);
             active_tuning = request.tuning;
             last_tuning_revision = active_tuning.revision;
             AppState_PublishTuning(&active_tuning);
@@ -282,11 +313,11 @@ void AppTask(void *argument) {
                                      request.e25_target_laps,
                                      now_ms,
                                      distance_m);
-                E25CornerDetector_Init(&e25_corner,
-                                       &CAR_E25_CORNER_CONFIG,
-                                       now_ms,
-                                       distance_m);
+                InitE25CornerDetector(&e25_corner,
+                                      now_ms,
+                                      distance_m);
                 E25CornerNav_Reset(&e25_navigation);
+                e25_profile_speed_mps = 0.0f;
                 last_e25_navigation_state = e25_navigation.output.state;
                 AppState_PublishE25Navigation(&e25_navigation.output);
                 e25_route_yaw_valid = 0u;
@@ -298,10 +329,10 @@ void AppTask(void *argument) {
                 const float distance_m = AverageDistanceM(&state.sensors);
 
                 if (entered_e25 == 0u) {
-                    E25CornerDetector_Init(&e25_corner,
-                                           &CAR_E25_CORNER_CONFIG,
-                                           now_ms,
-                                           distance_m);
+                    InitE25CornerDetector(
+                        &e25_corner,
+                        now_ms,
+                        distance_m);
                 }
                 if (E25Mission_Start(&e25_mission,
                                      now_ms,
@@ -309,6 +340,7 @@ void AppTask(void *argument) {
                     e25_route_yaw_origin_deg = state.imu.yaw_deg;
                     e25_route_yaw_valid = 1u;
                     E25CornerNav_Reset(&e25_navigation);
+                    e25_profile_speed_mps = 0.0f;
                     last_e25_navigation_state =
                         e25_navigation.output.state;
                     AppState_PublishE25Navigation(&e25_navigation.output);
@@ -407,6 +439,8 @@ void AppTask(void *argument) {
                     .line_pattern_contiguous =
                         state.sensors.line_pattern_contiguous,
                     .corner_trigger = corner_trigger,
+                    .corner_search_expired =
+                        E25CornerDetector_SearchExpired(&e25_corner),
                 };
 
                 E25CornerNav_Step(&e25_navigation, &navigation_input);
@@ -437,6 +471,9 @@ void AppTask(void *argument) {
             if (e25_mission.output.drive_enabled != 0u) {
                 switch (e25_navigation.output.command) {
                 case E25_CORNER_NAV_COMMAND_LINE: {
+                    float target_speed_mps;
+                    float maximum_delta_mps;
+
                     command.enabled =
                         ((line_tracking_valid != 0u) &&
                          (state.imu.ready != 0u) &&
@@ -444,8 +481,23 @@ void AppTask(void *argument) {
                             ? 1u
                             : 0u;
                     command.type = CHASSIS_COMMAND_LINE;
-                    command.v_mps =
-                        e25_mission.output.requested_speed_mps;
+                    target_speed_mps = E25CornerDetector_LimitSpeed(
+                        &e25_corner,
+                        e25_mission.output.requested_speed_mps);
+                    maximum_delta_mps =
+                        ((target_speed_mps >= e25_profile_speed_mps)
+                             ? CAR_E25_TRACK_ACCEL_MPS2
+                             : CAR_E25_TRACK_DECEL_MPS2) *
+                        dt_s;
+                    e25_profile_speed_mps = SlewToward(
+                        e25_profile_speed_mps,
+                        target_speed_mps,
+                        maximum_delta_mps);
+                    command.v_mps = e25_profile_speed_mps;
+                    if (command.enabled == 0u) {
+                        e25_profile_speed_mps = 0.0f;
+                        command.v_mps = 0.0f;
+                    }
                     command.line_segment_yaw_deg =
                         WrapAngleDeg(
                             e25_route_yaw_origin_deg +
@@ -485,6 +537,7 @@ void AppTask(void *argument) {
                         command.type = CHASSIS_COMMAND_TWIST;
                         command.v_mps =
                             e25_navigation.output.linear_speed_mps;
+                        e25_profile_speed_mps = command.v_mps;
                         command.w_radps = yaw_command;
                     }
                     break;
@@ -493,13 +546,17 @@ void AppTask(void *argument) {
                     command.type = CHASSIS_COMMAND_TWIST;
                     command.v_mps =
                         e25_navigation.output.linear_speed_mps;
+                    e25_profile_speed_mps = command.v_mps;
                     command.w_radps =
                         e25_navigation.output.angular_speed_radps;
                     break;
                 case E25_CORNER_NAV_COMMAND_STOP:
                 default:
+                    e25_profile_speed_mps = 0.0f;
                     break;
                 }
+            } else {
+                e25_profile_speed_mps = 0.0f;
             }
 #endif
             break;

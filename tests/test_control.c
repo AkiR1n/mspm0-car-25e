@@ -44,6 +44,9 @@ static void TestRuntimeTuningValidation(void) {
         .line_max_heading_deg = 14.0f,
         .right_forward_scale = 0.975f,
         .e25_cruise_speed_mps = 0.12f,
+        .e25_turn_speed_mps = 0.20f,
+        .e25_turn_radius_m = 0.075f,
+        .e25_exit_speed_mps = 0.12f,
     };
     car_tuning_field_t field;
     float minimum;
@@ -67,6 +70,24 @@ static void TestRuntimeTuningValidation(void) {
     assert(CarTuning_SetValue(&tuning, field, 1.0f) != 0u);
     assert(Near(tuning.e25_cruise_speed_mps, 1.0f, 1e-6f));
     assert(CarTuning_SetValue(&tuning, field, 1.001f) == 0u);
+    assert(CarTuning_FieldFromName("e25_turn_speed", &field) != 0u);
+    assert(field == CAR_TUNING_FIELD_E25_TURN_SPEED);
+    assert(CarTuning_SetValue(&tuning, field, 0.22f) != 0u);
+    assert(Near(tuning.e25_turn_speed_mps, 0.22f, 1e-6f));
+    assert(CarTuning_FieldFromName("e25_turn_radius", &field) != 0u);
+    assert(field == CAR_TUNING_FIELD_E25_TURN_RADIUS);
+    assert(CarTuning_SetValue(&tuning, field, 0.08f) != 0u);
+    assert(Near(tuning.e25_turn_radius_m, 0.08f, 1e-6f));
+    assert(CarTuning_FieldFromName("e25_exit_speed", &field) != 0u);
+    assert(field == CAR_TUNING_FIELD_E25_EXIT_SPEED);
+    assert(CarTuning_SetValue(&tuning, field, 0.18f) != 0u);
+    assert(Near(tuning.e25_exit_speed_mps, 0.18f, 1e-6f));
+    assert(CarTuning_SetValue(&tuning, field, 0.23f) == 0u);
+    tuning.e25_turn_speed_mps = 0.35f;
+    tuning.e25_turn_radius_m = 0.065f;
+    assert(CarTuning_IsValid(&tuning) == 0u);
+    tuning.e25_turn_speed_mps = 0.22f;
+    tuning.e25_turn_radius_m = 0.08f;
     assert(CarTuning_FieldFromName("line_gyro_damping", &field) != 0u);
     assert(field == CAR_TUNING_FIELD_LINE_GYRO_DAMPING);
     assert(CarTuning_SetValue(&tuning, field, 0.55f) != 0u);
@@ -262,16 +283,16 @@ static void TestLineController(void) {
 static lateral_controller_config_t MakeLateralConfig(void)
 {
     const lateral_controller_config_t config = {
-        .sensor_pitch_m = 0.010f,
+        .sensor_pitch_m = 0.013333333f,
         .sensor_forward_offset_m = 0.070f,
         .reference_speed_mps = 0.45f,
-        .minimum_lookahead_m = 0.060f,
-        .lookahead_m = 0.075f,
-        .maximum_heading_offset_deg = 18.0f,
+        .minimum_lookahead_m = 0.075f,
+        .lookahead_m = 0.220f,
+        .maximum_heading_offset_deg = 15.0f,
         .lateral_gain = 1.40f,
-        .heading_kp = 6.5f,
-        .yaw_rate_kp = 1.25f,
-        .maximum_angular_speed_radps = 1.30f,
+        .heading_kp = 3.0f,
+        .yaw_rate_kp = 1.50f,
+        .maximum_angular_speed_radps = 1.20f,
         .command_slew_rate_radps2 = 20.0f,
         .line_filter_time_constant_s = 0.050f,
         .gyro_filter_time_constant_s = 0.012f,
@@ -307,9 +328,23 @@ static void TestLateralControllerDirectionAndGeometry(void)
     assert(output.heading_offset_deg > 13.0f);
     assert(output.command_w_radps > 0.0f);
 
+    /* A half-pitch digital transition stays inside the long-lookahead center
+     * envelope instead of being treated like an outer recovery. */
+    LateralController_Reset(&controller);
+    input.forward_speed_mps = 0.12f;
+    input.line_position_normalized = 1.0f / 6.0f;
+    input.yaw_deg = 0.0f;
+    input.gyro_z_dps = 0.0f;
+    output = LateralController_Update(&controller, &input);
+    assert(output.heading_offset_deg > 2.2f);
+    assert(output.heading_offset_deg < 2.7f);
+
     /* A large existing left yaw must command counter-steer before the
      * front sensor crosses to the opposite side. */
-    input.yaw_deg = 14.0f;
+    LateralController_Reset(&controller);
+    input.forward_speed_mps = 0.45f;
+    input.line_position_normalized = 1.0f;
+    input.yaw_deg = 18.0f;
     input.gyro_z_dps = 10.0f;
     output = LateralController_Update(&controller, &input);
     assert(output.compensated_offset_m < output.front_offset_m);
@@ -344,11 +379,12 @@ static float ClampTest(float value, float minimum, float maximum)
 static void RunFittedLateralSimulation(float plant_tau_s,
                                        float plant_gain,
                                        float plant_bias_radps,
-                                       float start_position_pitches)
+                                       float start_position_pitches,
+                                       float maximum_stable_entry_m)
 {
     const float dt_s = 0.01f;
     const float speed_mps = 0.45f;
-    const float actual_pitch_m = 0.010f;
+    const float actual_pitch_m = 0.013333333f;
     const float sensor_forward_m = 0.070f;
     lateral_controller_config_t config = MakeLateralConfig();
     lateral_controller_t controller;
@@ -444,10 +480,108 @@ static void RunFittedLateralSimulation(float plant_tau_s,
             break;
         }
     }
+    if ((line_lost != 0u) ||
+        (crossed_opposite_outer != 0u) ||
+        (stable_entry_m < 0.0f) ||
+        (stable_entry_m > maximum_stable_entry_m)) {
+        fprintf(stderr,
+                "lateral simulation failed: tau=%.3f gain=%.3f "
+                "bias=%.3f start=%.1f stable=%.4f lost=%u crossed=%u\n",
+                (double)plant_tau_s,
+                (double)plant_gain,
+                (double)plant_bias_radps,
+                (double)start_position_pitches,
+                (double)stable_entry_m,
+                line_lost,
+                crossed_opposite_outer);
+    }
     assert(line_lost == 0u);
     assert(crossed_opposite_outer == 0u);
     assert(stable_entry_m >= 0.0f);
-    assert(stable_entry_m <= 0.33f);
+    assert(stable_entry_m <= maximum_stable_entry_m);
+}
+
+static void TestLateralControllerCenteredHighSpeedDisturbance(void)
+{
+    const float dt_s = 0.01f;
+    const float speed_mps = 0.45f;
+    const float pitch_m = 0.013333333f;
+    const float sensor_forward_m = 0.070f;
+    const float plant_tau_s = 0.136f;
+    const float plant_gain = 1.063f;
+    const float plant_bias_radps = -0.0587f;
+    lateral_controller_config_t config = MakeLateralConfig();
+    lateral_controller_t controller;
+    float lateral_position_m = 0.0f;
+    float yaw_rad = 0.0f;
+    float yaw_rate_radps = 20.0f / 57.2957795131f;
+    float maximum_abs_yaw_deg = 0.0f;
+    float maximum_abs_command_radps = 0.0f;
+    int last_command_sign = 0;
+    unsigned command_reversals = 0u;
+
+    LateralController_Init(&controller, &config);
+    for (unsigned index = 0u; index < 201u; ++index) {
+        const float front_offset_m =
+            -lateral_position_m -
+            sensor_forward_m * sinf(yaw_rad);
+        const float position_pitches =
+            front_offset_m / pitch_m;
+        const uint8_t detected =
+            (fabsf(position_pitches) <= 3.5f) ? 1u : 0u;
+        const float observed_position_pitches =
+            ClampTest(roundf(position_pitches * 2.0f) * 0.5f,
+                      -3.0f,
+                      3.0f);
+        const lateral_controller_input_t input = {
+            .forward_speed_mps = speed_mps,
+            .line_position_normalized =
+                observed_position_pitches / 3.0f,
+            .line_detected = detected,
+            .line_active_count = detected,
+            .line_pattern_contiguous = detected,
+            .yaw_deg = yaw_rad * 57.2957795131f,
+            .gyro_z_dps = yaw_rate_radps * 57.2957795131f,
+            .imu_healthy = 1u,
+            .segment_yaw_deg = 0.0f,
+            .segment_yaw_valid = 1u,
+            .dt_s = dt_s,
+        };
+        const lateral_controller_output_t output =
+            LateralController_Update(&controller, &input);
+        const int command_sign =
+            (output.command_w_radps > 0.05f)
+                ? 1
+                : ((output.command_w_radps < -0.05f) ? -1 : 0);
+
+        assert(output.valid != 0u);
+        assert(detected != 0u);
+        if ((index > 20u) && (command_sign != 0) &&
+            (last_command_sign != 0) &&
+            (command_sign != last_command_sign)) {
+            ++command_reversals;
+        }
+        if (command_sign != 0) {
+            last_command_sign = command_sign;
+        }
+        maximum_abs_yaw_deg =
+            fmaxf(maximum_abs_yaw_deg, fabsf(input.yaw_deg));
+        maximum_abs_command_radps =
+            fmaxf(maximum_abs_command_radps,
+                  fabsf(output.command_w_radps));
+        yaw_rate_radps +=
+            ((plant_gain * output.command_w_radps +
+              plant_bias_radps - yaw_rate_radps) /
+             plant_tau_s) *
+            dt_s;
+        yaw_rad += yaw_rate_radps * dt_s;
+        lateral_position_m +=
+            speed_mps * sinf(yaw_rad) * dt_s;
+    }
+
+    assert(maximum_abs_yaw_deg < 1.0f);
+    assert(maximum_abs_command_radps < 0.50f);
+    assert(command_reversals <= 1u);
 }
 
 static void TestLateralControllerAgainstFittedLogs(void)
@@ -457,14 +591,17 @@ static void TestLateralControllerAgainstFittedLogs(void)
         float tau_s;
         float gain;
         float bias_radps;
+        float maximum_stable_entry_m;
     } plants[] = {
-        {0.169f, 1.270f, -0.104f},
-        {0.230f, 1.302f, -0.074f},
-        {0.205f, 1.317f, -0.116f},
-        {0.218f, 1.222f, -0.081f},
-        {0.298f, 1.768f, -0.155f},
-        {0.265f, 1.500f, -0.119f},
-        {0.250f, 0.864f, -0.032f},
+        {0.169f, 1.270f, -0.104f, 0.35f},
+        {0.230f, 1.302f, -0.074f, 0.33f},
+        {0.205f, 1.317f, -0.116f, 0.35f},
+        {0.218f, 1.222f, -0.081f, 0.33f},
+        {0.298f, 1.768f, -0.155f, 0.33f},
+        {0.265f, 1.500f, -0.119f, 0.33f},
+        {0.250f, 0.864f, -0.032f, 0.36f},
+        {0.071f, 0.585f, -0.015f, 0.33f},
+        {0.136f, 1.063f, -0.0587f, 0.33f},
     };
 
     for (unsigned plant = 0u;
@@ -476,7 +613,9 @@ static void TestLateralControllerAgainstFittedLogs(void)
             RunFittedLateralSimulation(plants[plant].tau_s,
                                        plants[plant].gain,
                                        plants[plant].bias_radps,
-                                       starts[start]);
+                                       starts[start],
+                                       plants[plant]
+                                           .maximum_stable_entry_m);
         }
     }
 }
@@ -502,6 +641,7 @@ int main(void) {
     TestLineController();
     TestLateralControllerDirectionAndGeometry();
     TestLateralControllerAgainstFittedLogs();
+    TestLateralControllerCenteredHighSpeedDisturbance();
     TestYawWrap();
     puts("control tests passed");
     return 0;

@@ -5,6 +5,9 @@
 
 #include "wrap_math.h"
 
+#define E25_CORNER_DEG_TO_RAD 0.01745329252f
+#define E25_CORNER_RAD_TO_DEG 57.29577951f
+
 static uint8_t ConfigValid(const e25_corner_nav_config_t *config)
 {
     return ((config != NULL) &&
@@ -12,6 +15,19 @@ static uint8_t ConfigValid(const e25_corner_nav_config_t *config)
             (config->advance_speed_mps > 0.0f) &&
             (config->advance_max_angular_speed_radps > 0.0f) &&
             (config->advance_timeout_ms > 0u) &&
+            ((config->rolling_turn_enable == 0u) ||
+             ((config->rolling_turn_speed_mps > 0.0f) &&
+              (config->rolling_turn_radius_m > 0.0f) &&
+              (config->rolling_wheel_base_m > 0.0f) &&
+              (config->rolling_turn_radius_m >
+               0.5f * config->rolling_wheel_base_m) &&
+              (config->rolling_entry_ramp_ms > 0u) &&
+              (config->rolling_turn_slew_rate_radps2 > 0.0f) &&
+              (config->rolling_brake_response_s >= 0.0f) &&
+              (config->rolling_brake_response_s <= 0.50f) &&
+              (config->rolling_exit_speed_mps > 0.0f) &&
+              (config->rolling_exit_speed_mps <=
+               config->rolling_turn_speed_mps))) &&
             (config->turn_angle_deg > 0.0f) &&
             (config->turn_angle_deg <= 180.0f) &&
             (config->turn_brake_angle_deg > 0.0f) &&
@@ -21,6 +37,10 @@ static uint8_t ConfigValid(const e25_corner_nav_config_t *config)
             (config->turn_min_angular_speed_radps > 0.0f) &&
             (config->turn_max_angular_speed_radps >=
              config->turn_min_angular_speed_radps) &&
+            ((config->rolling_turn_enable == 0u) ||
+             ((config->rolling_turn_speed_mps /
+               config->rolling_turn_radius_m) <=
+              config->turn_max_angular_speed_radps)) &&
             (config->turn_timeout_ms > 0u) &&
             (config->wrong_direction_fault_deg > 0.0f) &&
             (config->reacquire_preview_mask != 0u) &&
@@ -94,6 +114,87 @@ static float SlewToward(float current,
     return target;
 }
 
+static float SmoothStep01(float value)
+{
+    const float bounded = ClampFloat(value, 0.0f, 1.0f);
+
+    return bounded * bounded * (3.0f - 2.0f * bounded);
+}
+
+static float RollingTurnRateRadps(const e25_corner_nav_t *navigation)
+{
+    if ((navigation == NULL) ||
+        (navigation->config.rolling_turn_radius_m <= 0.0f)) {
+        return 0.0f;
+    }
+    return navigation->config.rolling_turn_speed_mps /
+           navigation->config.rolling_turn_radius_m;
+}
+
+static float RollingReacquireSpeedMps(
+    const e25_corner_nav_t *navigation,
+    float command_radps)
+{
+    if (navigation == NULL) {
+        return 0.0f;
+    }
+    return ClampFloat(
+        AbsFloat(command_radps) *
+            navigation->config.rolling_turn_radius_m,
+        navigation->config.rolling_exit_speed_mps,
+        navigation->config.rolling_turn_speed_mps);
+}
+
+static float RollingPredictedStopProgressDeg(
+    const e25_corner_nav_t *navigation,
+    float turn_progress_deg,
+    float gyro_z_dps)
+{
+    float yaw_rate_radps;
+    float remaining_turn_rad;
+
+    if ((navigation == NULL) ||
+        (navigation->config.rolling_turn_enable == 0u) ||
+        (navigation->config.reacquire_slew_rate_radps2 <= 0.0f)) {
+        return turn_progress_deg;
+    }
+    yaw_rate_radps = ClampFloat(
+        gyro_z_dps * E25_CORNER_DEG_TO_RAD,
+        0.0f,
+        navigation->config.turn_max_angular_speed_radps);
+    remaining_turn_rad =
+        yaw_rate_radps * navigation->config.rolling_brake_response_s +
+        yaw_rate_radps * yaw_rate_radps /
+            (2.0f * navigation->config.reacquire_slew_rate_radps2);
+    return turn_progress_deg +
+           remaining_turn_rad * E25_CORNER_RAD_TO_DEG;
+}
+
+static void UpdateRollingTurnCommand(e25_corner_nav_t *navigation,
+                                     uint32_t now_ms,
+                                     float target_radps)
+{
+    uint32_t elapsed_ms;
+    float maximum_delta;
+
+    if (navigation == NULL) {
+        return;
+    }
+    elapsed_ms = WrapMath_ElapsedU32(now_ms,
+                                     navigation->last_command_ms);
+    if (elapsed_ms > 100u) {
+        elapsed_ms = 100u;
+    }
+    maximum_delta =
+        navigation->config.rolling_turn_slew_rate_radps2 *
+        ((float)elapsed_ms / 1000.0f);
+    navigation->turn_command_radps = SlewToward(
+        navigation->turn_command_radps,
+        target_radps,
+        maximum_delta);
+    navigation->last_command_ms = now_ms;
+}
+
 static void ClearEvents(e25_corner_nav_output_t *output)
 {
     output->corner_started_event = 0u;
@@ -138,14 +239,31 @@ static void RefreshCommand(e25_corner_nav_t *navigation)
         output->line_required = 1u;
         break;
     case E25_CORNER_NAV_ADVANCE:
-        output->command = E25_CORNER_NAV_COMMAND_HEADING;
-        output->linear_speed_mps = navigation->config.advance_speed_mps;
+        if (navigation->config.rolling_turn_enable != 0u) {
+            output->command = E25_CORNER_NAV_COMMAND_TWIST;
+            output->linear_speed_mps =
+                navigation->config.rolling_turn_speed_mps;
+            output->angular_speed_radps =
+                navigation->turn_command_radps;
+        } else {
+            output->command = E25_CORNER_NAV_COMMAND_HEADING;
+            output->linear_speed_mps = navigation->config.advance_speed_mps;
+        }
         break;
     case E25_CORNER_NAV_SETTLE:
         output->command = E25_CORNER_NAV_COMMAND_STOP;
         break;
     case E25_CORNER_NAV_TURN_LEFT:
-        output->command = E25_CORNER_NAV_COMMAND_HEADING;
+        output->command =
+            (navigation->config.rolling_turn_enable != 0u)
+                ? E25_CORNER_NAV_COMMAND_TWIST
+                : E25_CORNER_NAV_COMMAND_HEADING;
+        if (navigation->config.rolling_turn_enable != 0u) {
+            output->linear_speed_mps =
+                navigation->config.rolling_turn_speed_mps;
+            output->angular_speed_radps =
+                navigation->turn_command_radps;
+        }
         output->target_yaw_deg =
             navigation->trigger_yaw_deg + navigation->config.turn_angle_deg;
         break;
@@ -212,19 +330,64 @@ void E25CornerNav_Step(e25_corner_nav_t *navigation,
     switch (navigation->output.state) {
     case E25_CORNER_NAV_TRACK:
         navigation->output.turn_progress_deg = 0.0f;
-        if (input->corner_trigger != 0u) {
+        if (input->corner_search_expired != 0u) {
+            EnterFault(navigation,
+                       E25_CORNER_NAV_FAULT_MARKER_NOT_FOUND,
+                       input->now_ms);
+        } else if (input->corner_trigger != 0u) {
+            const float rolling_rate_radps =
+                RollingTurnRateRadps(navigation);
+
             navigation->trigger_distance_m = input->distance_m;
             navigation->trigger_yaw_deg = input->yaw_deg;
-            navigation->trigger_yaw_unwrapped_deg = input->yaw_unwrapped_deg;
+            navigation->trigger_yaw_unwrapped_deg =
+                input->yaw_unwrapped_deg;
             navigation->output.turn_progress_deg = 0.0f;
             navigation->output.corner_started_event = 1u;
-            SetState(navigation, E25_CORNER_NAV_ADVANCE, input->now_ms);
+            SetState(navigation,
+                     E25_CORNER_NAV_ADVANCE,
+                     input->now_ms);
+            navigation->turn_command_radps =
+                (navigation->config.rolling_turn_enable != 0u)
+                    ? ClampFloat(
+                          input->gyro_z_dps * E25_CORNER_DEG_TO_RAD,
+                          0.0f,
+                          rolling_rate_radps)
+                    : 0.0f;
         }
         break;
 
     case E25_CORNER_NAV_ADVANCE:
-        if ((input->distance_m - navigation->trigger_distance_m) >=
-            navigation->config.advance_distance_m) {
+        if (navigation->config.rolling_turn_enable != 0u) {
+            const uint32_t elapsed_ms =
+                WrapMath_ElapsedU32(input->now_ms,
+                                    navigation->state_started_ms);
+            const float rolling_rate_radps =
+                RollingTurnRateRadps(navigation);
+            const float ramp = SmoothStep01(
+                (float)elapsed_ms /
+                (float)navigation->config.rolling_entry_ramp_ms);
+
+            UpdateRollingTurnCommand(navigation,
+                                     input->now_ms,
+                                     rolling_rate_radps * ramp);
+            if (turn_progress_deg <=
+                -navigation->config.wrong_direction_fault_deg) {
+                EnterFault(navigation,
+                           E25_CORNER_NAV_FAULT_WRONG_DIRECTION,
+                           input->now_ms);
+            } else if (elapsed_ms >=
+                       navigation->config.rolling_entry_ramp_ms) {
+                const float command_radps =
+                    navigation->turn_command_radps;
+
+                SetState(navigation,
+                         E25_CORNER_NAV_TURN_LEFT,
+                         input->now_ms);
+                navigation->turn_command_radps = command_radps;
+            }
+        } else if ((input->distance_m - navigation->trigger_distance_m) >=
+                   navigation->config.advance_distance_m) {
             SetState(navigation, E25_CORNER_NAV_SETTLE, input->now_ms);
         } else if (WrapMath_ElapsedU32(input->now_ms,
                                        navigation->state_started_ms) >=
@@ -244,6 +407,10 @@ void E25CornerNav_Step(e25_corner_nav_t *navigation,
         break;
 
     case E25_CORNER_NAV_TURN_LEFT: {
+        const float predicted_stop_progress_deg =
+            RollingPredictedStopProgressDeg(navigation,
+                                            turn_progress_deg,
+                                            input->gyro_z_dps);
         const uint8_t preview_detected =
             ((input->line_detected != 0u) &&
              ((input->line_bits &
@@ -253,17 +420,38 @@ void E25CornerNav_Step(e25_corner_nav_t *navigation,
                 ? 1u
                 : 0u;
 
+        if (navigation->config.rolling_turn_enable != 0u) {
+            UpdateRollingTurnCommand(navigation,
+                                     input->now_ms,
+                                     RollingTurnRateRadps(navigation));
+        }
+
         if (turn_progress_deg <=
             -navigation->config.wrong_direction_fault_deg) {
             EnterFault(navigation,
                        E25_CORNER_NAV_FAULT_WRONG_DIRECTION,
                        input->now_ms);
         } else if ((preview_detected != 0u) ||
+                   ((navigation->config.rolling_turn_enable != 0u) &&
+                    (predicted_stop_progress_deg >=
+                     (navigation->config.turn_angle_deg -
+                      navigation->config.turn_tolerance_deg))) ||
                    (turn_progress_deg >=
                     navigation->config.turn_brake_angle_deg)) {
+            const float handoff_command_radps =
+                (navigation->config.rolling_turn_enable != 0u)
+                    ? navigation->turn_command_radps
+                    : navigation->config.turn_min_angular_speed_radps;
+
             SetState(navigation, E25_CORNER_NAV_REACQUIRE, input->now_ms);
             navigation->reacquire_command_radps =
-                navigation->config.turn_min_angular_speed_radps;
+                handoff_command_radps;
+            if (navigation->config.rolling_turn_enable != 0u) {
+                navigation->reacquire_linear_speed_mps =
+                    RollingReacquireSpeedMps(
+                        navigation,
+                        navigation->reacquire_command_radps);
+            }
         } else if (WrapMath_ElapsedU32(input->now_ms,
                                        navigation->state_started_ms) >=
                    navigation->config.turn_timeout_ms) {
@@ -289,8 +477,8 @@ void E25CornerNav_Step(e25_corner_nav_t *navigation,
                 : 0u;
         const uint8_t centered =
             ((input->line_detected != 0u) &&
-             ((input->line_bits & navigation->config.reacquire_line_mask) ==
-              navigation->config.reacquire_line_mask) &&
+             ((input->line_bits &
+               navigation->config.reacquire_line_mask) != 0u) &&
              (pattern_valid != 0u) &&
              (AbsFloat(input->line_position_normalized) <=
               navigation->config.reacquire_position_tolerance))
@@ -316,7 +504,9 @@ void E25CornerNav_Step(e25_corner_nav_t *navigation,
         float target_command_radps;
         float maximum_delta;
 
-        if ((turn_progress_deg < navigation->config.reacquire_min_angle_deg) ||
+        if (((navigation->config.rolling_turn_enable == 0u) &&
+             (turn_progress_deg <
+              navigation->config.reacquire_min_angle_deg)) ||
             (turn_progress_deg > navigation->config.reacquire_max_angle_deg)) {
             EnterFault(navigation,
                        E25_CORNER_NAV_FAULT_REACQUIRE_ANGLE,
@@ -328,6 +518,59 @@ void E25CornerNav_Step(e25_corner_nav_t *navigation,
             EnterFault(navigation,
                        E25_CORNER_NAV_FAULT_REACQUIRE_TIMEOUT,
                        input->now_ms);
+            break;
+        }
+
+        if (navigation->config.rolling_turn_enable != 0u) {
+            target_command_radps =
+                navigation->config.reacquire_angle_kp_radps_per_deg *
+                    angle_error_deg -
+                navigation->config.reacquire_gyro_kd_radps_per_dps *
+                    input->gyro_z_dps +
+                navigation->config.reacquire_line_kp_radps *
+                    normalized_line_position;
+            if ((centered != 0u) && (angle_acceptable != 0u)) {
+                target_command_radps = 0.0f;
+                if (AbsFloat(input->gyro_z_dps) <=
+                    navigation->config.reacquire_max_gyro_dps) {
+                    if (navigation->line_candidate_active == 0u) {
+                        navigation->line_candidate_active = 1u;
+                        navigation->line_candidate_since_ms = input->now_ms;
+                    } else if (WrapMath_ElapsedU32(
+                                   input->now_ms,
+                                   navigation->line_candidate_since_ms) >=
+                               navigation->config.reacquire_confirm_ms) {
+                        SetState(navigation,
+                                 E25_CORNER_NAV_TRACK,
+                                 input->now_ms);
+                        navigation->output.corner_completed_event = 1u;
+                        break;
+                    }
+                } else {
+                    navigation->line_candidate_active = 0u;
+                }
+            } else {
+                navigation->line_candidate_active = 0u;
+            }
+            target_command_radps = ClampFloat(
+                target_command_radps,
+                -navigation->config.reacquire_reverse_max_angular_speed_radps,
+                navigation->config.reacquire_angular_speed_radps);
+            if (command_elapsed_ms > 100u) {
+                command_elapsed_ms = 100u;
+            }
+            maximum_delta =
+                navigation->config.reacquire_slew_rate_radps2 *
+                ((float)command_elapsed_ms / 1000.0f);
+            navigation->reacquire_command_radps = SlewToward(
+                navigation->reacquire_command_radps,
+                target_command_radps,
+                maximum_delta);
+            navigation->reacquire_linear_speed_mps =
+                RollingReacquireSpeedMps(
+                    navigation,
+                    navigation->reacquire_command_radps);
+            navigation->last_command_ms = input->now_ms;
             break;
         }
 
@@ -445,6 +688,8 @@ const char *E25CornerNav_FaultName(e25_corner_nav_fault_t fault)
         return "REACQUIRE_TIMEOUT";
     case E25_CORNER_NAV_FAULT_REACQUIRE_ANGLE:
         return "REACQUIRE_ANGLE";
+    case E25_CORNER_NAV_FAULT_MARKER_NOT_FOUND:
+        return "MARKER_NOT_FOUND";
     default:
         return "UNKNOWN";
     }

@@ -20,6 +20,7 @@ typedef enum {
     E25_CORNER_NAV_FAULT_WRONG_DIRECTION,
     E25_CORNER_NAV_FAULT_REACQUIRE_TIMEOUT,
     E25_CORNER_NAV_FAULT_REACQUIRE_ANGLE,
+    E25_CORNER_NAV_FAULT_MARKER_NOT_FOUND,
 } e25_corner_nav_fault_t;
 
 typedef enum {
@@ -35,6 +36,14 @@ typedef struct {
     float advance_max_angular_speed_radps;
     uint32_t advance_timeout_ms;
     uint32_t settle_ms;
+    uint8_t rolling_turn_enable;
+    float rolling_turn_speed_mps;
+    float rolling_turn_radius_m;
+    float rolling_wheel_base_m;
+    uint32_t rolling_entry_ramp_ms;
+    float rolling_turn_slew_rate_radps2;
+    float rolling_brake_response_s;
+    float rolling_exit_speed_mps;
     float turn_angle_deg;
     float turn_brake_angle_deg;
     float turn_tolerance_deg;
@@ -77,6 +86,7 @@ typedef struct {
     uint8_t line_active_count;
     uint8_t line_pattern_contiguous;
     uint8_t corner_trigger;
+    uint8_t corner_search_expired;
 } e25_corner_nav_input_t;
 
 typedef struct {
@@ -102,6 +112,7 @@ typedef struct {
     float trigger_distance_m;
     float trigger_yaw_deg;
     float trigger_yaw_unwrapped_deg;
+    float turn_command_radps;
     float reacquire_linear_speed_mps;
     float reacquire_command_radps;
     uint8_t line_candidate_active;

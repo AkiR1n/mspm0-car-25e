@@ -15,6 +15,9 @@ typedef enum {
     CAR_TUNING_FIELD_LINE_MAX_HEADING_DEG,
     CAR_TUNING_FIELD_RIGHT_FWD_SCALE,
     CAR_TUNING_FIELD_E25_CRUISE,
+    CAR_TUNING_FIELD_E25_TURN_SPEED,
+    CAR_TUNING_FIELD_E25_TURN_RADIUS,
+    CAR_TUNING_FIELD_E25_EXIT_SPEED,
     CAR_TUNING_FIELD_COUNT,
 } car_tuning_field_t;
 
@@ -30,6 +33,9 @@ typedef struct {
     float line_max_heading_deg;
     float right_forward_scale;
     float e25_cruise_speed_mps;
+    float e25_turn_speed_mps;
+    float e25_turn_radius_m;
+    float e25_exit_speed_mps;
     uint32_t revision;
 } car_tuning_t;
 

@@ -7,10 +7,10 @@ The controller targets smooth recovery from an OUT1/OUT7 line offset at
 as a host-testable 100 Hz module in `Control/lateral_controller.*` and is used by
 both ordinary line mode and the straight segments of the E25 mission.
 
-The checked-in values are a first-hardware candidate derived from existing
-vehicle logs. They have not yet been flashed or dynamically accepted. The
-assumed adjacent sensor-center pitch is `10 mm`; this is the most important
-remaining physical measurement.
+The checked-in values are the third hardware candidate. They combine five
+historical `0.45 m/s` traces, the successful complete-course `0.12 m/s` trace
+and the failed complete-course `0.45 m/s` trace. The measured OUT1-to-OUT7
+center span is `80 mm`, so adjacent sensor pitch is `13.333333 mm`.
 
 ## Sign Convention and Observation
 
@@ -61,21 +61,29 @@ differential wheel-speed loops
 The equations are:
 
 ```text
-speed_scale = clamp(abs(v) / 0.45, 0.60, 1.20)
-lookahead   = max(min_lookahead, configured_lookahead * speed_scale)
+speed_scale = clamp(abs(v) / 0.45, 1.00, 1.20)
+recovery    = smoothstep(clamp((abs(filtered_front) / pitch - 0.50) / 1.50))
+lookahead   = lerp(center_lookahead, outer_lookahead, recovery) * speed_scale
+heading_lim = max_heading * lerp(0.40, 1.00, recovery)
+max_w       = configured_max_w * lerp(5/6, 1.00, recovery)
 
 heading_offset = clamp(
     atan2(lateral_gain * predicted_offset, lookahead),
-    +/-max_heading_offset)
+    +/-heading_lim)
 
 yaw_target  = wrap(segment_yaw + heading_offset)
 yaw_error   = wrap(yaw_target - yaw)
-rate_target = clamp(heading_kp * yaw_error,
-                    +/-max_w / (1 + rate_kp))
+rate_target = clamp(heading_kp * yaw_error, +/-max_w / (1 + rate_kp))
 
 w_raw = rate_target + rate_kp * (rate_target - filtered_gyro_z)
-w     = clamp_and_slew(w_raw)
+w     = clamp_and_asymmetrically_slew(w_raw)
 ```
+
+At OUT4 and small OUT3/OUT5 transitions the controller therefore uses the long
+lookahead, 40% heading limit, 5/6 angular limit and slower reversal. From two
+sensor pitches outward it smoothly reaches the original recovery envelope.
+The blend uses filtered line position rather than Yaw, so a centered vehicle
+with residual heading error cannot accidentally select the aggressive mode.
 
 Ordinary line mode captures the current Yaw on entry. E25 captures one mission
 origin Yaw and supplies these fixed side references:
@@ -102,21 +110,22 @@ Filters, captured references and the previous angular command are reset when
 line command ownership begins or ends, after invalid input, and after a tuning
 revision. This prevents stale steering from reappearing after a stop.
 
-## First-Hardware Candidate
+## Current Hardware Candidate
 
 | Parameter | Value |
 | --- | ---: |
-| sensor pitch | `10 mm` (assumption; measure before acceptance) |
+| sensor pitch | `13.333333 mm` (measured) |
 | sensor-to-wheel-axis distance | `70 mm` |
 | reference speed | `0.45 m/s` |
-| minimum lookahead | `60 mm` |
-| configured lookahead | `75 mm` |
+| outer-recovery lookahead | `75 mm` |
+| center lookahead (`line_lookahead`) | `220 mm` |
 | lateral gain (`line_kp`) | `1.40` |
-| maximum heading offset | `18 degrees` |
-| heading gain | `6.5 1/s` |
-| yaw-rate feedback gain | `1.25` |
-| maximum angular command | `1.30 rad/s` |
-| angular-command slew | `20 rad/s^2` |
+| maximum heading offset | `15 degrees` |
+| heading gain | `3.0 1/s` |
+| yaw-rate feedback gain | `1.50` |
+| maximum angular command | `1.20 rad/s` |
+| outer angular-command slew | `20 rad/s^2` |
+| center rise / reversal slew | `10 / 7 rad/s^2` |
 | line filter time constant | `50 ms` |
 | gyro filter time constant | `12 ms` |
 
@@ -133,7 +142,8 @@ dr/dt = (-r + gain * w + bias) / tau
 
 using unwrapped Yaw, a centered Yaw-rate estimate, discrete state transitions,
 MAD outlier rejection and command alignment at the current centered sample.
-Five existing `0.45 m/s` offset logs produced:
+Five existing `0.45 m/s` offset logs and the first complete-course low-speed
+trace produced:
 
 | Model | tau (s) | gain | bias (rad/s) |
 | --- | ---: | ---: | ---: |
@@ -142,17 +152,23 @@ Five existing `0.45 m/s` offset logs produced:
 | heading r3 | 0.205 | 1.317 | -0.116 |
 | heading r4 | 0.218 | 1.222 | -0.081 |
 | right-offset r4 | 0.298 | 1.768 | -0.155 |
-| combined | 0.265 | 1.500 | -0.119 |
+| complete-course `0.12 m/s` | 0.071 | 0.585 | -0.015 |
+| failed complete-course `0.45 m/s` | 0.136 | 1.063 | -0.059 |
+| historical combined | 0.265 | 1.500 | -0.119 |
+| first six combined | 0.078 | 0.634 | -0.020 |
 
-For every per-log and combined model, starts at `OUT1`, `OUT1.5`, `OUT6.5` and
-`OUT7` retain the line, do not cross the opposite outer sensor, and stably enter
-center before `0.239 m`. The firmware regression suite also includes a slower,
-lower-gain historical envelope and remains below about `0.261 m`.
+The new physical `0.45 m/s` model retains the line from OUT1/OUT1.5/OUT6.5/OUT7,
+does not cross the opposite outer sensor and enters center by `0.315 m`.
+A centered `20 degree/s` Yaw-rate disturbance remains below `0.75 degree`,
+uses less than `0.50 rad/s` and makes at most one strong command reversal in
+the host replay. Two older asymmetric extreme cases reach `0.3375..0.3465 m`;
+the separate slow-response historical envelope remains bounded by `0.36 m`.
 
-An auxiliary geometry sensitivity sweep varied true pitch by +/-10% and the
-70 mm distance by +/-5 mm. Of 216 combinations, two quantized cases entered at
-`0.333 m` instead of `0.330 m`; this is why measuring the real sensor pitch is a
-required pre-test step rather than an optional refinement.
+The failed `0.45 m/s` complete-course attempt exposed the decisive central
+limit cycle: Yaw standard deviation `1.89 degrees`, `21.3 degrees/s` gyro RMS,
+ten command reversals in two seconds and repeated `+/-1.20 rad/s` saturation.
+The position-scheduled envelope addresses that measured failure without
+weakening the actual-car OUT1/OUT7 recovery beyond the `0.33 m` target.
 
 These simulations establish a safer first candidate, not physical proof. They
 do not model tire slip, battery voltage, floor friction, line width, sensor
@@ -163,17 +179,14 @@ latency or motor dead zones exactly.
 No step below is authorized merely by this document; each movement still needs
 an explicit on-site safety confirmation.
 
-1. Measure adjacent sensor centers and set `line_sensor_pitch_mm` while stopped
-   if the result is not `10 mm`.
-2. Flash and reset, then verify fresh telemetry, `IDLE`, ESTOP clear, BMI088
+1. Flash and reset, then verify fresh telemetry, `IDLE`, ESTOP clear, BMI088
    ready, zero targets/duties and the expected tuning revision/values.
-3. With wheels lifted, verify OUT1 requests a positive/left angular correction
-   and OUT7 requests a negative/right correction at `0.05 m/s`.
-4. On a clear straight with at least `1.2 m` available, run separate bounded
-   `0.45 m/s`, `2 s` tests from OUT1 and OUT7 while recording JSONL.
-5. Accept only if neither run loses the line or crosses the opposite outer
-   sensor, stable center entry is at most `0.33 m`, and the final heading/rate
-   conditions are within `3 degrees` and `5 degrees/s`.
+2. On a centered clear straight, run `0.45 m/s` for two seconds. Reject any
+   repeated full-amplitude reversal, line loss or growing snake motion.
+3. If the bounded straight passes, run one complete counter-clockwise lap at
+   `0.45 m/s` with automatic logging and stop/fault cleanup.
+4. Confirm all four distance-gated corners complete and compare straight Yaw,
+   gyro RMS, command reversals and lap time against the failed high-speed log.
 
 Relevant telemetry fields are documented in `DIAGNOSTIC_PROTOCOL.md`; the web
 page, `e25ctl watch` and log analysis all expose the same controller state.

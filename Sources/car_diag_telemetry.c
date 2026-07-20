@@ -109,5 +109,8 @@ size_t CarDiagTelemetry_Encode(const app_state_snapshot_t *state,
     WriteFloat(&payload[176], state->lateral.yaw_rate_error_dps);
     WriteFloat(&payload[180], state->lateral.line_confidence);
     WriteFloat(&payload[184], state->lateral.command_w_radps);
+    WriteFloat(&payload[188], state->tuning.e25_turn_speed_mps);
+    WriteFloat(&payload[192], state->tuning.e25_turn_radius_m);
+    WriteFloat(&payload[196], state->tuning.e25_exit_speed_mps);
     return CAR_DIAG_TELEMETRY_PAYLOAD_SIZE;
 }

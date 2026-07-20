@@ -112,6 +112,9 @@ static void TestCarTelemetryLayout(void)
     state.tuning.line_max_heading_deg = 14.0f;
     state.tuning.right_forward_scale = 0.975f;
     state.tuning.e25_cruise_speed_mps = 0.12f;
+    state.tuning.e25_turn_speed_mps = 0.20f;
+    state.tuning.e25_turn_radius_m = 0.075f;
+    state.tuning.e25_exit_speed_mps = 0.12f;
     state.tuning.revision = 42u;
     state.lateral.front_offset_m = 0.025f;
     state.lateral.compensated_offset_m = 0.012f;
@@ -159,6 +162,9 @@ static void TestCarTelemetryLayout(void)
     assert(fabsf(ReadFloat(&payload[176]) - 4.5f) < 1e-6f);
     assert(fabsf(ReadFloat(&payload[180]) - 0.8f) < 1e-6f);
     assert(fabsf(ReadFloat(&payload[184]) - 0.42f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[188]) - 0.20f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[192]) - 0.075f) < 1e-6f);
+    assert(fabsf(ReadFloat(&payload[196]) - 0.12f) < 1e-6f);
 }
 
 int main(void)

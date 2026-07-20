@@ -8,8 +8,9 @@ operator must select the target lap count, arm E25 mode and issue start.
 
 The route logic is split into three host-testable modules:
 
-- `Control/e25_corner_detector.*` converts the vehicle-left OUT1-OUT3 marker
-  pattern into a debounced trigger using time and encoder-distance separation.
+- `Control/e25_corner_detector.*` combines the vehicle-left OUT1-OUT3 marker
+  with an encoder-bounded approach/search window. Encoder distance can reduce
+  speed or stop on a missed marker, but cannot manufacture a turn event.
 - `Control/e25_corner_nav.*` advances the sensor-to-axle offset, settles,
   performs an IMU-referenced counter-clockwise turn and reacquires the outgoing
   line.
@@ -42,6 +43,9 @@ IDLE -> READY -> RUNNING -> STOPPING -> FINISHED
 - Line loss is allowed only while a confirmed corner is in `ADVANCE`, `SETTLE`,
   `TURN_LEFT` or `REACQUIRE`. Those states have independent distance, angle and
   time limits; a navigation failure latches `CORNER_NAVIGATION` and stops.
+- Passing the corner-search upper distance without accumulating a valid
+  OUT1-OUT3 marker latches nested `MARKER_NOT_FOUND`. Remaining on OUT4 never
+  becomes a distance-only turn.
 - IMU, optional supervisor-link, runtime and stop-confirmation failures latch
   dedicated faults.
 - ESTOP aborts an active E25 mission. E25 start requests are ignored while the
@@ -56,42 +60,55 @@ IDLE -> READY -> RUNNING -> STOPPING -> FINISHED
 ```text
 TRACK
   -> ADVANCE
-  -> SETTLE
   -> TURN_LEFT
   -> REACQUIRE
   -> TRACK
 ```
 
-- In `TRACK`, `(line_bits & 0x07) == 0x07` must remain valid for the configured
-  confirmation period. At most four sensors may be active, rejecting a
-  full-array black pattern while accepting `0x07` and `0x0F`.
-- `ADVANCE` ignores the perpendicular branch and holds the trigger yaw while
-  travelling the configured sensor-to-axle distance.
-- `SETTLE` disables the chassis command briefly before the in-place turn.
-- `TURN_LEFT` targets trigger yaw +90 degrees. The application clamps the
-  positive angular command to a configured minimum and maximum, while the
-  unwrapped IMU yaw provides timeout and wrong-direction checks. Seeing OUT3
-  after the configured minimum preview angle transfers directly into fine
-  alignment; reaching the fallback braking angle makes the same transfer if
-  OUT3 was missed. The angular command is retained across this state handoff,
-  avoiding the former stop-and-restart discontinuity.
+The default rolling path skips `SETTLE`. Setting `rolling_turn_enable=0`
+retains the earlier `ADVANCE -> SETTLE -> TURN_LEFT` stop-and-turn path as a
+software fallback.
+
+- In `TRACK`, `(line_bits & 0x07) == 0x07` uses the normal debounce before the
+  expected-corner window. At `0.70 m` from the previous trigger, a smooth
+  `0.20 m` speed ramp begins and limits a faster mission to `0.30 m/s`. A second
+  encoder-only ramp from `0.90` to `0.93 m` reduces linear speed to the current
+  rolling-turn speed before the marker; it does not add an angular command or
+  change line steering. Within a `60 ms` accumulation window, OUT1, OUT2 and
+  OUT3 may be seen
+  simultaneously or on adjacent application samples; their union must cover
+  `0x07` before a turn can start. At most four sensors may be active in any
+  contributing sample, rejecting a full-array black pattern. Passing `1.10 m`
+  without that marker faults `MARKER_NOT_FOUND` and stops instead of turning.
+- In rolling mode, `ADVANCE` keeps `0.20 m/s` forward speed and raises the
+  positive angular command from the current gyro rate through a 100 ms smooth
+  entry envelope plus a `20 rad/s^2` hard slew limit. The configured
+  `0.075 m` center radius gives a
+  nominal `2.67 rad/s` turn; with a `0.120 m` wheel track, the wheel targets are
+  approximately `0.04/0.36 m/s`, so both remain forward.
+- `TURN_LEFT` continues the same bounded Twist command toward trigger yaw
+  +90 degrees. Unwrapped IMU yaw supplies timeout and wrong-direction checks.
+  Seeing OUT3 after the minimum preview angle transfers directly into fine
+  alignment. In rolling mode, current gyro Z also predicts the yaw accumulated
+  during a `250 ms` vehicle response delay and the configured command
+  deceleration; reaching the target-minus-tolerance prediction transfers early
+  enough to absorb drivetrain inertia. The 75-degree fallback remains for slow
+  or invalid rate estimates. Linear and angular commands are retained across
+  the state handoff.
 - `REACQUIRE` continuously reduces the angular command with a bounded
   angle/gyro/line controller. Target-yaw error supplies the position term,
   gyro Z supplies damping, and the seven-point line centroid supplies a small
-  outgoing-line correction. A slew limiter makes the coarse-to-fine transition
-  continuous, and a small bounded reverse command can actively remove residual
-  angular velocity. Once the turn has reached the configured exit angle, gyro Z
-  is moderate and a contiguous near-center line is present, the controller adds
-  a low forward creep while retaining the fused angular correction. This keeps
-  both wheels moving in the same direction instead of asking the drivetrain for
-  an unreliable near-zero in-place rotation. Creep enable/disable gyro thresholds
-  use hysteresis to avoid repeatedly starting and stopping near one threshold.
-  As soon as a contiguous centered OUT4 pattern and acceptable yaw coincide,
-  both linear and angular commands are removed so the pose is captured before
-  waiting for gyro Z to settle. If the stopped pose leaves either window, fused
-  correction resumes. Completion requires the captured conditions and low gyro
-  Z for the full confirmation time. The turn faults if it exceeds either yaw
-  search bound or timeout.
+  outgoing-line correction. Rolling mode reduces linear speed with angular
+  speed at the configured radius, then floors it at `0.12 m/s`; this preserves
+  forward motion on the inner wheel throughout coarse-to-fine alignment. It
+  hands the valid OUT3, OUT4 or OUT5 observation back to the line controller
+  after 40 ms with gyro Z within `12 degrees/s`. The legacy fallback retains the
+  earlier stop/capture and low-speed creep behavior. Both paths fault if they
+  exceed either yaw search bound or timeout.
+- E25 line speed uses an independent asymmetric profile. It accelerates at
+  most `1.20 m/s^2` and decelerates at most `2.50 m/s^2`, so returning from
+  the `0.12 m/s` rolling exit to a `0.45 m/s` straight does not create a one-cycle
+  wheel-target step.
 - A vertex is counted only after line reacquisition succeeds. The raw marker
   trigger never increments the lap count.
 
@@ -155,14 +172,17 @@ tune
 tune,set,line_kp,1.400000
 tune,set,line_ki,0.000000
 tune,set,line_kd,0.000000
-tune,set,line_max_w,1.300000
-tune,set,line_gyro_damping,1.250000
-tune,set,line_heading_kp,6.500000
-tune,set,line_sensor_pitch_mm,10.000000
-tune,set,line_lookahead,0.075000
-tune,set,line_max_heading_deg,18.000000
+tune,set,line_max_w,1.200000
+tune,set,line_gyro_damping,1.500000
+tune,set,line_heading_kp,3.000000
+tune,set,line_sensor_pitch_mm,13.333333
+tune,set,line_lookahead,0.220000
+tune,set,line_max_heading_deg,15.000000
 tune,set,right_fwd_scale,0.975000
 tune,set,e25_cruise,0.120000
+tune,set,e25_turn_speed,0.200000
+tune,set,e25_turn_radius,0.075000
+tune,set,e25_exit_speed,0.120000
 tune,defaults
 ```
 
@@ -171,7 +191,9 @@ command, yaw-rate feedback, heading gain, assumed physical sensor pitch,
 lookahead and maximum heading offset. `line_ki` and `line_kd` remain accepted
 only for compatibility with older hosts and no longer affect tracking. E25
 cruise accepts `0.05..1.00 m/s`; the ordinary explicit line command has the same
-firmware range. A change is rejected unless the application is in `IDLE`,
+firmware range. Rolling-turn values additionally require exit speed not to
+exceed turn speed and `turn_speed / turn_radius <= 3.40 rad/s`. A change is
+rejected unless the application is in `IDLE`,
 command output is disabled and both wheel speeds are below `0.01 m/s`. It is
 queued through the thread-safe application state, applied by the control/app
 tasks as appropriate, and acknowledged by an incremented revision plus active
@@ -180,23 +202,22 @@ by repeated physical tests are copied into compiled defaults.
 
 ## Calibration Boundary
 
-The current software defaults use `0x07`, 20 ms confirmation, 0.070 m advance,
-0.08 m/s advance speed and a 90-degree target. The coarse turn is bounded to
-0.75-1.80 rad/s. OUT3 starts continuous deceleration after 65 degrees, with
-75 degrees retained as a sensor-independent fallback. Fine alignment is bounded
-to `-0.25..+0.75 rad/s` with a `4 rad/s^2` command slew limit. Completion needs
-centered OUT4 within `+/-1 degree`, gyro Z below `3 degrees/s`, and 120 ms
-stability. From 80 degrees onward, a contiguous line within half of the
-normalized array radius and gyro Z at or below 15 degrees/s enables a
-`0.05 m/s` forward creep. It remains enabled through short rate fluctuations,
-but line/position invalidation or gyro Z reaching 30 degrees/s removes it.
-Entering the centered `89..91 degree` capture window removes both commands
-immediately, before the low-rate confirmation timer begins. The
+The current software defaults use `0x07`, 20 ms conservative pre-window
+confirmation, a `60 ms` OUT1-OUT3 accumulation window, `0.70 m` approach
+arming, `1.10 m` search termination, a smooth `0.20 m` ramp toward
+`0.20 m/s`, a `0.075 m` rolling radius and a 90-degree target. The nominal
+rolling rate is `2.67 rad/s`, bounded by `3.40 rad/s`. OUT3 starts fine
+reacquisition after 65 degrees. At high yaw rate, a 250 ms response-delay plus
+constant-deceleration prediction can begin fine alignment earlier; 75 degrees
+remains a sensor-independent fallback. Fine alignment is bounded to
+`-0.30..+1.40 rad/s` with a `20 rad/s^2` command slew limit. Completion needs
+the theoretical turn within `+/-5 degrees`, gyro Z below `12 degrees/s`, and
+40 ms stability on a contiguous OUT3, OUT4 or OUT5 observation within normalized
+position `+/-0.40`. Its guarded yaw search is `35..115 degrees`. The
 differential-drive track is the approximately 0.120 m wheel
 center-to-center distance; the 0.140 m wheel outer-to-outer width is only a
 mechanical envelope. The 0.070 m value follows the measured sensor-to-axle
-geometry. Host tests validate transitions and safety boundaries, and the sixth
-bounded physical single-corner trial accepted the current handoff at +89.90
-degrees. The first complete-lap attempts subsequently exposed weak correction
-on a long straight, so ordinary line-controller tuning remains a separate
-acceptance item.
+geometry. Host tests validate both the retained stop-turn path and the new
+rolling path, including same-direction wheel targets and invalid geometry. The
+rolling path has not yet moved the physical vehicle and therefore still requires
+a bounded single-corner acceptance before a complete-lap run.

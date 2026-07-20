@@ -538,3 +538,548 @@ This section records software/model evidence only: no image from this branch
 has been flashed, and no vehicle movement has occurred. The first physical run
 must follow `LATERAL_CONTROLLER.md` and retain the existing per-movement safety
 confirmation rule.
+
+## 2026-07-20 first complete-course lateral-controller run
+
+The measured OUT1-to-OUT7 center span is `80 mm`, giving an adjacent pitch of
+`13.333333 mm`. That value was applied as volatile tuning revision 2 before the
+first complete-course run. The wireless CMSIS-DAP image remained healthy at
+rest: `IDLE`, ESTOP clear, BMI088 ready, zero targets, speeds and duties.
+
+A bounded one-lap E25 mission then ran counter-clockwise at `0.12 m/s` with a
+45-second host limit. Corners 1 and 2 completed at approximately `88.72` and
+`89.44 degrees`. Corner 3 physically entered the new straight, but the line
+moved from OUT4 to OUT5 before the old exact-center condition held for 120 ms.
+The MCU correctly stopped on `E25_FAULT_CORNER_NAVIGATION`; the nested reason
+was `REACQUIRE_TIMEOUT`. The recorded trace is
+`e25-control-center/logs/cli-e25_start-20260720-090819.jsonl`.
+
+Straight-segment analysis found repeated saturation of the old
+`+/-1.30 rad/s` angular command, peak gyro rates of about `33..38 degrees/s`
+and 13, 11 and 4 strong command sign reversals across the three segments. The
+second candidate therefore uses measured pitch `13.333333 mm`, heading gain
+`3.0`, Yaw-rate feedback `1.50`, maximum angular command `1.20 rad/s`, maximum
+heading offset `15 degrees`, and no low-speed lookahead shortening.
+
+Corner reacquisition now accepts a stable contiguous observation on OUT3,
+OUT4 or OUT5 within normalized position `+/-0.40` and theoretical turn angle
+`+/-5 degrees`. This makes the corner state stop and settle when the vehicle is
+already on the new straight, then hands the residual offset to the theoretical
+segment-Yaw lateral controller. OUT6/OUT2 and wider patterns remain rejected.
+
+The new hardware trace can be fitted directly in E25 TRACK state by the control
+center model. Five historical high-speed logs plus this low-speed trace produce
+28/28 passing replays with a worst stable center entry of `0.2925 m`; the
+firmware's additional slow-response boundary remains at `0.3105 m`. Normal
+host tests pass 4/4, Address/Undefined Behavior tests pass 4/4 with leak
+detection disabled for the restricted runner, and control-center tests pass
+46/46. The revised image still requires flashing and a second bounded complete
+lap before dynamic acceptance.
+
+## 2026-07-20 high-speed lap failure and third lateral candidate
+
+After the low-speed one-lap pipeline passed, E25 cruise was changed only in RAM
+to `0.45 m/s` and a bounded one-lap run was started from OUT4. The MCU stopped
+safely after `2.38 s` with `LINE_LOST`, zero completed vertices and no corner
+navigation fault. The trace is
+`e25-control-center/logs/e25-full-lap-045-r1.jsonl`. It travelled about
+`1.11 m`; host cleanup measured approximately `0.197 m` of post-stop coast.
+
+The first straight was no longer the low-speed small limit cycle. Its Yaw
+standard deviation was `1.89 degrees`, 90% span `5.58 degrees`, gyro RMS
+`21.3 degrees/s`, and the lateral command made ten strong reversals while
+repeatedly reaching `+/-1.20 rad/s`. OUT3/OUT4 transitions therefore generated
+an excessively short target-heading correction at the final design speed.
+
+The successful low-speed lap placed the four marker triggers at approximately
+`0.948`, `0.973`, `0.981` and `0.979 m` of average encoder travel. The failed
+high-speed run sampled `0x07` once at approximately `0.900 m`, then sampled
+`0x00`; the old 20 ms confirmation did not fire. The third candidate therefore
+arms single-sample `0x07` acceptance after `0.70 m` and uses a valid-line
+encoder fallback at `0.90 m`. Existing start/time/distance separation and
+release/rearm guards remain active, and distance alone cannot trigger after
+the line is already lost.
+
+For straight tracking, filtered observed offset now blends between a `0.220 m`
+center lookahead and the `0.075 m` outer-recovery lookahead from `0.5` to `2.0`
+sensor pitches. Heading, angular and slew limits are reduced only near center;
+OUT1/OUT7 retain the stronger envelope. The fitted physical high-speed model
+(`tau=0.136 s`, `gain=1.063`, `bias=-0.0587 rad/s`) predicts stable entry by
+`0.315 m`, no line loss/opposite crossing and no command saturation. A centered
+`20 degrees/s` disturbance remains below `0.75 degree`, below `0.50 rad/s` and
+one command reversal. Two older asymmetric models are explicitly bounded by
+`0.35 m`, and the legacy slow-response envelope by `0.36 m`.
+
+Normal host tests pass `4/4`; control-center tests pass `47/47`. This section is
+software/model evidence only. The image still requires an embedded Debug build,
+flash and a centered bounded `0.45 m/s` straight test before another complete
+lap is authorized.
+
+## 2026-07-20 high-speed marker-fallback failure and bounded-search fix
+
+The centered `0.45 m/s`, 2-second validation of the third lateral candidate
+completed safely. Compared with the earlier centered high-speed run, Yaw
+standard deviation fell from `2.16` to `0.54 degrees`, Yaw span from `6.99` to
+`2.34 degrees`, and OUT4 occupancy rose from `38.5%` to `82.5%`. Left/right
+accumulated distance differed by only `2.4 mm`. The trace is
+`e25-control-center/logs/imu-lateral-central-045-r1.jsonl`.
+
+The following bounded one-lap run is recorded in
+`e25-control-center/logs/e25-full-lap-045-imu-r1.jsonl`. Straight 1 remained on
+OUT4 for `95%` of its samples with a `0.275 degree` Yaw standard deviation. The
+first real `0x07` marker completed a `85.88 degree` corner and entered the next
+straight. On side 2, however, no marker pattern had appeared when encoder travel
+reached the old `0.90 m` fallback. The line was still exactly `0x08`, yet the
+fallback started a turn. The vehicle consequently rotated from about 90 to 180
+degrees without finding the outgoing line and stopped on nested
+`REACQUIRE_TIMEOUT`. Operator observation independently confirmed that corner 2
+started early and then missed or passed the new straight.
+
+The fallback is therefore removed. Encoder distance now only opens an approach
+window at `0.70 m`, smoothly limits a faster cruise toward `0.20 m/s`, and
+closes the search at `1.10 m`. A `60 ms` temporal union must cover OUT1, OUT2
+and OUT3 before emitting the corner event. A central `0x08` sample at any
+distance cannot trigger. Exceeding the upper bound without a marker enters
+nested `MARKER_NOT_FOUND`, which stops the mission without rotating. Host tests
+cover sequential three-point accumulation, accumulation timeout, the exact
+`0.90 m + 0x08` regression, speed limiting and upper-bound failure.
+
+After implementation, the firmware host suite passes `4/4`, the control-center
+suite passes `47/47`, and the TypeScript/Vite production build succeeds. The
+embedded Debug image links at `102504 B` Flash and `22032 B` SRAM. It was
+verified, flashed through the wireless CMSIS-DAP and reset successfully. A
+10-second post-flash observation remained in `IDLE` with zero wheel targets,
+speeds and angular command, OUT4=`0x08`, BMI088 healthy and gyro Z near
+`+/-0.1 degrees/s`. No dynamic test of this detector revision has yet run.
+
+## 2026-07-20 bounded-search dynamic acceptance
+
+The first `0.45 m/s` complete-course attempt with the bounded-search detector
+completed three corners before a fourth-side `LINE_LOST`. Its trace is
+`e25-control-center/logs/e25-full-lap-045-marker-window-r1.jsonl`. All three
+marker turns completed correctly and the former side-2 premature encoder turn
+did not recur. Immediately before the fourth-side fault, telemetry alternated
+between `0x08` and `0x00` without traversing the outer sensors, supporting the
+operator's diagnosis that the grayscale sensitivity was marginal rather than
+the controller progressively steering off the line.
+
+After the operator raised sensor sensitivity, the second bounded attempt
+`e25-control-center/logs/e25-full-lap-045-marker-window-r2.jsonl` completed one
+lap in `23.89 s`: mission `FINISHED`, four completed vertices, zero mission or
+navigation fault and zero TRACK-state line-loss events. The four completed
+turns were `85.30`, `85.06`, `85.32` and `86.48 degrees`; completion patterns
+were valid contiguous two-sensor observations (`0x18`, `0x18`, `0x18`,
+`0x0C`). The final automatic stop reached zero speed and duty, and volatile E25
+cruise was restored to `0.12 m/s`.
+
+The four TRACK durations were approximately `2.22`, `2.37`, `2.43` and
+`2.39 s`, while the four corner maneuvers consumed `3.82`, `3.43`, `3.51` and
+`3.11 s`. The current marker detector is therefore dynamically accepted, but
+the roughly `13.9 s` spent in stop/advance/in-place-turn/reacquire states is now
+the dominant obstacle to the `10 s` target and to smooth gimbal operation. The
+next control revision should replace the full stop and in-place rotation with a
+bounded rolling 90-degree trajectory before reducing the approach speed margin.
+
+## 2026-07-20 rolling-corner software candidate
+
+The corner navigator now has a default rolling path:
+`TRACK -> ADVANCE -> TURN_LEFT -> REACQUIRE -> TRACK`. The earlier
+`ADVANCE -> SETTLE -> TURN_LEFT` path remains selectable with
+`rolling_turn_enable=0` for regression and emergency fallback.
+
+The first physical candidate keeps `0.20 m/s` through the turn, uses a
+`0.075 m` center radius and therefore requests approximately `2.67 rad/s`.
+With the measured `0.120 m` wheel-center track, nominal left/right targets are
+approximately `0.04/0.36 m/s`; neither wheel reverses. Entry angular speed is
+raised over 100 ms with a `20 rad/s^2` hard limit. During reacquisition, linear
+speed follows `abs(w) * radius` from `0.20 m/s` down to a `0.12 m/s` floor,
+preventing the retained angular command from reversing the inner wheel. It
+accepts contiguous OUT3/OUT4/OUT5 within `+/-5 degrees` and normalized position
+`+/-0.40`, and requires 40 ms below `12 degrees/s` before returning to TRACK.
+E25 straight speed then rises through a `1.20 m/s^2` profile instead of stepping
+directly from `0.12` to `0.45 m/s`.
+
+Turn speed, radius and exit speed are exposed as volatile fields
+`e25_turn_speed`, `e25_turn_radius` and `e25_exit_speed`. Firmware and control
+center reject exit speed above turn speed and a nominal angular rate above
+`3.40 rad/s`. Diagnostic telemetry is 200 bytes inside a 208-byte envelope;
+the control center retains compatibility with the previous 188-byte payload and
+all earlier versions.
+
+Firmware host tests pass 4/4, including the retained stop-turn sequence,
+rolling entry/exit, positive inner-wheel target and invalid-geometry rejection.
+The embedded Debug image links at 103,928 bytes Flash and 22,056 bytes SRAM.
+The control center passes 48/48 tests and its TypeScript/Vite production build
+succeeds.
+
+The image was then verified, flashed and reset through the wireless CMSIS-DAP.
+Because the running control center still held the previous 192-byte decoder, it
+was restarted with its original PC-direct arguments before reconnecting the car.
+Fresh 200-byte telemetry reported `IDLE`, ESTOP clear, zero command, zero wheel
+targets/speeds, reset encoder counts, healthy BMI088 and zero diagnostic frame
+errors or sequence gaps. Runtime tuning revision 1 reported turn speed
+`0.20 m/s`, radius `0.075 m` and exit speed `0.12 m/s`. Five subsequent samples
+remained stationary with gyro Z within approximately `+/-0.1 degrees/s`.
+
+No dynamic rolling turn has run yet. The first motion must be one bounded
+counter-clockwise corner, not a full lap.
+
+## 2026-07-20 rolling-corner R1 and predictive braking
+
+The first bounded rolling-corner run is recorded in
+`e25-control-center/logs/e25-rolling-corner-045-r1.jsonl`. E25 cruise was
+temporarily set to `0.45 m/s`; the marker triggered normally at Yaw
+`+3.42 degrees`, and the rolling command reached `0.20 m/s` and
+`2.67 rad/s` with positive nominal wheel targets `0.04/0.351 m/s`.
+
+The first implementation waited for OUT3/fallback braking and entered
+`REACQUIRE` at `+77.27 degrees` while gyro Z was already
+`+159.73 degrees/s`. Peak gyro Z reached `+163.72 degrees/s`. The angular
+command then fell from `2.67` to `0.03 rad/s` over roughly 220 ms, but measured
+yaw rate still remained `+84.71 degrees/s`; the vehicle reached
+`+112.61 degrees` and latched nested `REACQUIRE_ANGLE`. Mission fault was
+`CORNER_NAVIGATION`, no vertex was counted, and host cleanup stopped in
+`0.304 s` with approximately `0.0113 m` coast. Final wheel speed and duty were
+zero. The volatile cruise value was restored to `0.12 m/s` immediately after
+analysis.
+
+The failure is yaw-inertia overshoot rather than marker, line-loss or protocol
+failure. Rolling `TURN_LEFT` now predicts stop progress using:
+
+```text
+predicted = progress
+          + gyro_z * 0.150 s
+          + gyro_z_rad_s^2 / (2 * 12 rad/s^2)
+```
+
+The state enters `REACQUIRE` when this prediction reaches the 85-degree
+target-minus-tolerance boundary. The physical R1 trace is a host regression:
+`35.5 degrees / 156 degrees/s` remains in `TURN_LEFT`, while
+`43.7 degrees / 164 degrees/s` must begin predictive braking even without an
+OUT3 preview. The reacquisition guard was widened from `60..110` to
+`35..115 degrees` to admit the earlier controlled handoff without removing the
+bounded-angle fault.
+
+Firmware tests pass 4/4 and the Debug image links at 104,144 bytes Flash and
+22,056 bytes SRAM. The predictive image was flashed and reset. Fresh telemetry
+reported `IDLE`, OUT4, zero command/targets/speeds/counts, healthy BMI088,
+default `0.12 m/s` cruise and zero frame errors or sequence gaps. No second
+dynamic run has occurred yet.
+
+## 2026-07-20 rolling-corner R2 acceptance
+
+The predictive image was tested on the same bounded counter-clockwise corner in
+`e25-control-center/logs/e25-rolling-corner-045-r2.jsonl`. Cruise was again
+changed only in RAM to `0.45 m/s` and restored to `0.12 m/s` immediately after
+the run.
+
+Prediction transferred `TURN_LEFT -> REACQUIRE` at `+51.88 degrees`, compared
+with R1's late `+77.27 degrees`. Entry gyro Z was `+144.71 degrees/s` and peak
+gyro Z was `+155.50 degrees/s`. Reacquisition completed without fault after
+`1.110 s` at `+85.39 degrees`, contiguous OUT3 (`0x04`) and
+`+2.17 degrees/s`; the vertex count advanced to one. The theoretical segment
+Yaw line controller then brought the vehicle to approximately `+91 degrees`
+while continuing the new straight. No TRACK-state line loss or navigation fault
+occurred.
+
+The 5-second host bound subsequently issued the expected explicit stop, which
+appears as mission `ABORTED` rather than an MCU control failure. The final log
+sample still measured approximately `0.028 m/s` after the one-second capture
+window, but a fresh status check reported `IDLE`, zero target, zero wheel speed
+and zero duty. The log analyzer therefore marks this host stop as incomplete;
+active final-stop behavior remains a separate mission-completion task.
+
+R2 dynamically accepts predictive braking for a single corner. Operator visual
+confirmation of path smoothness and inner/outer trajectory is still required
+before a complete-lap run.
+
+## 2026-07-20 high-speed preturn candidate
+
+The accepted `0.65 m/s` full-lap trace still showed a repeatable lateral
+handoff offset: corners 2 and 3 completed near the requested yaw but reacquired
+the outgoing line on OUT1+OUT2 (`0x03`). This identifies late curvature buildup
+before the formal OUT1-OUT3 marker, rather than a 90-degree heading error.
+
+The candidate adds navigation state value 6, `PRETURN`, without renumbering the
+existing telemetry states. Inside the encoder-bounded corner window, accumulated
+OUT1+OUT2 starts a slew-limited `0.80 rad/s` left arc. The formal corner trigger,
+turn-yaw reference and lap accounting remain gated by complete accumulated
+OUT1+OUT2+OUT3 (`0x07`). If OUT3 does not arrive inside the existing 60 ms
+window, the detector clears the partial marker and navigation returns to normal
+line tracking.
+
+Host coverage verifies the partial-marker entry, timeout cancellation, formal
+marker handoff, unchanged trigger pose, and positive target speed on both
+wheels. Firmware tests pass 4/4; the Debug image links at 104,528 bytes Flash
+and 22,056 bytes SRAM. Control-center tests pass 51/51 and the frontend
+production build accepts the new state label. The image was flashed, verified
+and reset through the wireless CMSIS-DAP. Fresh telemetry remained in `IDLE`
+with ESTOP clear, zero commands, zero wheel targets/speeds and encoder counts,
+healthy BMI088, `TRACK/NONE`, and zero diagnostic decode errors. Volatile
+tuning was restored to cruise/turn/radius/exit values
+`0.12/0.20/0.075/0.12`. Dynamic acceptance is pending a same-parameter
+`0.65 m/s` full-lap run.
+
+The dynamic run is recorded in
+`e25-control-center/logs/logse25-full-lap-fast-065-preturn-r1jsonl.jsonl`.
+It did not provide a useful early-turn interval: the physical marker arrived as
+OUT3 followed by OUT2+OUT3, with OUT1 completing the formal `0x07` last. The
+OUT1+OUT2 preturn condition was therefore simultaneous with, or too close to,
+the formal event to establish curvature. The vehicle entered the first corner
+with approximately `20.0 mm` front offset and `6.39 degrees` maximum heading
+error, then turned `89.90 degrees` but never observed the outgoing line. It
+stopped safely on `REACQUIRE_TIMEOUT`; no vertex was counted. This candidate is
+rejected and the PRETURN state has been removed.
+
+## 2026-07-20 encoder-only final approach candidate
+
+The accepted rolling-corner state machine is restored unchanged. Encoder
+distance now affects only longitudinal speed: the existing `0.70..0.90 m`
+smooth reduction reaches `0.30 m/s`, then a second `0.90..0.93 m` smooth ramp
+reaches the current runtime rolling-turn speed. At the intended high-speed test
+settings this is `0.25 m/s`. Line control retains sole ownership of angular
+command until complete accumulated OUT1-OUT3 (`0x07`) formally starts the
+rolling turn. The second-stage target is copied from runtime tuning whenever E25
+is armed, so safe defaults and test settings remain consistent.
+
+Host tests pass 4/4 and the Debug image links at 104,360 bytes Flash and
+22,056 bytes SRAM. Control-center tests pass 51/51 and the frontend production
+build passes after removal of the PRETURN label. The image was flashed,
+verified and reset through the wireless CMSIS-DAP. Fresh telemetry remained in
+`IDLE`, with ESTOP clear, zero commands/targets/speeds/counts, healthy BMI088,
+`TRACK/NONE` and zero decoder errors. Runtime tuning is at the safe defaults
+`0.12/0.20/0.075/0.12`. Dynamic acceptance remains pending.
+
+The first dynamic run is recorded in
+`e25-control-center/logs/e25-full-lap-fast-065-two-stage-r1.jsonl`. It began
+from stable OUT4 (`0x08`) at `0.65 m/s`. The final encoder speed ramp worked as
+designed: command speed fell through `0.300`, `0.287` and `0.251 m/s` before
+the formal marker, then entered the unchanged rolling turn at `0.25 m/s`.
+
+The corner did not complete. Predictive braking transferred to `REACQUIRE` at
+`+49.79 degrees / +143.80 degrees/s`; peak gyro Z was
+`+147.06 degrees/s`. The outgoing line was not absent: the array swept through
+`0x01 -> 0x03 -> 0x06 -> 0x0C` while yaw progressed from roughly 75 to
+101 degrees. At the 85..95-degree acceptance interval gyro Z remained far
+above the 12-degree/s completion threshold, so navigation could not hand off.
+Yaw reached `+103.09 degrees`, the line moved across the remaining right-side
+sensors and was lost, and `REACQUIRE_TIMEOUT` stopped the vehicle. No vertex
+was counted. Stop response was `0.303 s` with `0.0184 m` coast. Safe runtime
+tuning was restored after the run.
+
+The follow-up software candidate calibrates braking to that physical trace.
+The predicted drivetrain response is raised from `0.150` to `0.250 s`, while
+the REACQUIRE angular-command slew limit rises from `12` to `20 rad/s^2` so the
+earlier handoff also removes commanded curvature faster. With the revised
+model, the recorded `+35.60 degrees / +136.0 degrees/s` point remains in
+`TURN_LEFT`, while `+42.69 degrees / +137.4 degrees/s` enters `REACQUIRE`;
+the old model did not enter until approximately 50 degrees. Both points are now
+host regressions. Encoder speed staging and the `0x07` marker logic are
+unchanged.
+
+Firmware tests pass 4/4 and the Debug image links at 104,360 bytes Flash and
+22,056 bytes SRAM. The image was flashed, verified and reset through the
+wireless CMSIS-DAP. Fresh telemetry remained on stable OUT4 (`0x08`) in
+`IDLE/TRACK`, with ESTOP clear, zero commands/targets/speeds/counts, healthy
+BMI088 and zero decoder errors. Runtime tuning remains at safe defaults.
+Dynamic validation is pending.
+
+For the new-power-supply comparison, the firmware was returned to the last
+successful `0.65 m/s` full-lap behavior: the second `0.90..0.93 m` approach
+stage is disabled, rolling brake response is `0.150 s`, and REACQUIRE slew is
+`12 rad/s^2`. The later experiment remains implemented but inactive so the
+power supply is the only intended test variable.
+
+The original-battery comparison subsequently completed all four corners in
+`10.68 s` with no fault, reproducing the historical `10.66 s` baseline. The
+experimental second approach stage and earlier predictive braking were then
+re-enabled for a valid same-battery comparison.
+
+The valid optimized comparison is recorded in
+`e25-control-center/logs/e25-full-lap-original-battery-optimized-brake-065-r1.jsonl`.
+It completed all four corners without a fault, but CLI completion increased
+from `10.68 s` to `12.21 s`. Corner durations rose from `0.81..0.91 s` to
+`1.32..1.42 s`. REACQUIRE began at `28.75..37.26 degrees` instead of the
+baseline `37.25..42.15 degrees`, and all four corners handed off at only
+`85.52..85.86 degrees`. Line handoff became more consistent (`0x04`, then
+three `0x06` samples), while stop response and coast improved to `0.406 s`
+and `0.0285 m`. The `0.250 s` brake-response candidate is therefore safe and
+spatially more repeatable, but too conservative for the ten-second target.
+
+The next isolated candidate restores the validated single-stage approach and
+the original `12 rad/s^2` REACQUIRE slew, changing only rolling brake response
+from `0.150 s` to `0.180 s`. The two-stage distance limit remains implemented
+but disabled. This is intended to separate angular overshoot correction from
+the previous candidate's longitudinal slowdown.
+
+The isolated `0.180 s` run is recorded in
+`e25-control-center/logs/e25-full-lap-original-battery-brake0180-065-r1.jsonl`.
+It completed four corners without a fault in `11.41 s`. REACQUIRE entry was
+`28.62..37.22 degrees`, corner duration was `1.11..1.21 s`, and every handoff
+occurred at the lower angular-tolerance boundary (`85.22..85.80 degrees`).
+Thus the added `0.030 s` response advances the predicted stop by roughly
+`5..6 degrees` at the measured `179..198 degrees/s`; `0.180 s` remains too
+early even without the second approach stage.
+
+The first `0.70 m/s` run with the `0.180 s` candidate is recorded in
+`e25-control-center/logs/e25-full-lap-original-battery-brake0180-070-r1.jsonl`.
+The first two corners completed in `0.709 s` and `0.921 s`, but the mission
+then stopped with `LINE_LOST`. The second corner handed off at `85.43 degrees`
+on `0x04`; the following straight remained on `0x04/0x0C`. Because the corner
+detector currently requires all bits in its OUT1..OUT3 mask to clear for
+`50 ms` before rearming, it stayed disarmed. The third marker was visibly
+sampled as `0x0F` but could not trigger a corner, after which the line was
+lost. Before any further speed increase, rearming must be based on release of
+the complete marker pattern rather than requiring every marker-side sensor to
+be inactive.
+
+The rearm defect is fixed by holding the detector disarmed only while the
+complete `0x07` marker pattern remains present. Partial patterns such as
+`0x04`, `0x06` and `0x0C` now start/continue the `50 ms` release interval.
+A regression also verifies that a broad `0x1F` marker still holds the detector
+disarmed even though it exceeds `max_active_sensors`, then `0x04 -> 0x0C`
+rearms it and a later `0x0F` can emit the next event. Host tests pass 4/4;
+the rebuilt image uses 104,400 bytes Flash and 22,056 bytes SRAM and has been
+flashed for dynamic validation.
+
+The first `0.65 m/s` dynamic rearm validation is recorded in
+`e25-control-center/logs/e25-full-lap-rearm-fix-brake0180-065-r1.jsonl`.
+The detector successfully rearmed after the first biased `0x03` handoff and
+the second marker (`0x1F -> 0x0F`) entered `ADVANCE`, confirming the repair on
+hardware. The run did not complete: after the second turn reached
+`89.28 degrees`, the array remained `0x00` throughout the 2.5-second
+REACQUIRE window and navigation stopped with `REACQUIRE_TIMEOUT`. This is a
+separate spatial reacquisition failure; the rearm change remains valid.
+
+The same `0.65 m/s` setup was repeated in
+`e25-control-center/logs/e25-full-lap-rearm-fix-brake0180-065-r2.jsonl` and
+completed all four corners without a fault in `11.55 s`. All four handoffs
+were biased (`0x04` or `0x0C`), yet every following marker triggered, directly
+validating the new rearm rule under the condition that previously caused the
+third marker to be ignored. The earlier all-zero REACQUIRE failure did not
+repeat and is currently treated as trajectory variability.
+
+With the same repaired detector, the subsequent `0.70 m/s` run in
+`e25-control-center/logs/e25-full-lap-rearm-fix-brake0180-070-r2.jsonl`
+completed all four corners without a fault in `11.15 s`. This is only
+`0.40 s` faster than the `0.65 m/s` repeat because the four corner maneuvers
+still consumed about `4.59 s`; corner 2 alone took `1.55 s`. Corners 2..4
+handed off on `0x03`, showing that higher straight speed increased the
+post-turn lateral bias even though the detector now rearmed correctly. The
+next speed gain should target corner/reacquisition time rather than increasing
+cruise speed alone.
+
+To address the visually slight under-turn without changing marker recognition,
+the next candidate tightened the rolling-turn completion tolerance from
+`+/-5` to `+/-3 degrees` and enabled a mild encoder-distance final approach:
+from `0.90 m` after the previous vertex, the speed target ramps over `0.03 m`
+to `0.28 m/s`. The final-approach target is now independent of the runtime
+rolling-turn speed. Host tests pass 4/4 and the image links at 104,376 bytes
+Flash and 22,056 bytes SRAM.
+
+The `0.70 m/s` dynamic run is recorded in
+`e25-control-center/logs/e25-full-lap-rearm-fix-brake0180-tol3-final028-070-r1.jsonl`.
+It completed all four corners without a fault in `12.64 s`. Completion angles
+were `87.51`, `90.83`, `87.27` and `87.24 degrees`, raising the mean from the
+previous run's `87.09` to `88.21 degrees` and removing the repeatable
+`85.5-degree` handoffs. However, total corner time increased from about
+`4.59 s` to `6.21 s`; completion patterns were `0x0C`, `0x03`, `0x0C`,
+`0x0C`. Stop response was `0.489 s` with `44.4 mm` coast. The angular target
+is improved, but this combined candidate is slower and requires visual
+assessment before choosing whether to retain the distance-based slowdown.
+
+After visual feedback that the normal straight could be faster, the entry
+placement should begin earlier, and the completed turn needed about one more
+degree, the next candidate raised the test cruise speed to `0.75 m/s` and
+reshaped the encoder-distance profile. The first ramp now starts at `0.65 m`,
+reaches `0.35 m/s` at `0.90 m`, then reaches `0.30 m/s` at `0.96 m`. The turn
+target is `91 degrees` with the existing `+/-3-degree` tolerance. This keeps
+marker recognition independent of steering and accepts completion only in the
+`88..94-degree` range.
+
+The run is recorded in
+`e25-control-center/logs/e25-full-lap-staged035-final030-turn91-075-r1.jsonl`.
+It completed all four corners without a fault in `10.76 s`. Corner completion
+angles were `88.28`, `88.03`, `89.10` and `88.43 degrees` (mean `88.46`), and
+the handoff patterns were `0x0C`, `0x08`, `0x10`, `0x0C`. Thus no corner
+returned the earlier OUT1+OUT2 `0x03` placement. Total corner time fell to
+`4.55 s`, slightly below the `4.59 s` of the less accurate `0.70 m/s`
+baseline and far below the previous combined candidate's `6.21 s`. Stop
+response was `0.305 s` with `21.7 mm` coast. This is the best balanced
+speed/angle/placement candidate so far and should be repeated before further
+parameter changes.
+
+The first four-lap repeat attempt is recorded in
+`e25-control-center/logs/e25-four-laps-staged035-final030-turn91-075-r1.jsonl`.
+It stopped safely before the first corner after `1.86 s` and approximately
+`1.10 m`, with mission `LINE_LOST` and no navigation fault. The last marker
+sample was `0x1F`, immediately followed by `0x00`. Because the detector's
+`max_active_sensors=4` rejects the five-active-sensor `0x1F` sample, no corner
+event was emitted. The successful preceding lap had traversed an acceptable
+four-sensor marker pattern. Before another multi-lap repeat, either sensor
+sensitivity/alignment must reproduce that narrower pattern or the detector
+must explicitly accept a five-sensor contiguous marker inside the encoder
+search window while continuing to reject six/seven-sensor broad patterns.
+
+The detector now accepts only contiguous patterns up to five active sensors.
+This admits the observed `0x1F` marker in the encoder search window while
+rejecting `0x3F`, `0x7F`, and non-contiguous five-sensor patterns. A dedicated
+host regression covers all four cases. Host tests pass 4/4 and the rebuilt
+image uses 104,432 bytes Flash and 22,056 bytes SRAM.
+
+The four-lap validation is recorded in
+`e25-control-center/logs/e25-four-laps-five-sensor-marker-staged035-final030-turn91-075-r1.jsonl`.
+The five-sensor marker fix worked: three full laps and twelve corners completed
+without a missed marker. Lap completion times were approximately `10.40`,
+`10.12`, and `9.61 s`. The thirteenth marker also started a turn, but the new
+line was never reacquired; navigation stopped safely with `REACQUIRE_TIMEOUT`
+after reaching `90.55 degrees`.
+
+The twelve completed turns averaged `88.55 degrees`, and trigger headings
+remained close to the four theoretical segment directions, so the failure is
+not explained by accumulating yaw drift or progressively smaller turns.
+Instead, completion placement moved consistently outward: lap 1 was mostly
+`0x08/0x0C`, lap 2 moved to `0x04/0x0C`, and every lap-3 handoff was `0x03`.
+The configured `75 mm` rolling radius exceeds the measured `70 mm` sensor-to-
+axle offset by `5 mm`; the resulting same-direction displacement per left turn
+matches the observed multi-lap accumulation. The next isolated candidate
+should use a `70 mm` rolling radius before tightening angle or line thresholds.
+
+The isolated radius candidate kept the rolling angular rate near the baseline:
+because `0.25 / 0.070` would exceed the configured `3.40 rad/s` limit, runtime
+tuning used `0.233 m/s / 0.070 m = 3.33 rad/s`, matching the original
+`0.25 / 0.075 = 3.33 rad/s`. The four-lap run is recorded in
+`e25-control-center/logs/e25-four-laps-five-sensor-marker-staged035-final030-turn91-radius070-r1.jsonl`.
+It completed all 16 corners without a fault in `42.31 s`; lap completion times
+were approximately `10.79`, `10.22`, `10.06`, and `10.39 s`. Mean completion
+angle was `88.54 degrees`, with no progressive angular degradation.
+
+However, the smaller radius did not improve line placement. Most handoffs
+were already `0x02/0x03` in lap 1 and remained biased throughout the run,
+although occasional `0x08/0x18` handoffs occurred. This disproves the simple
+assumption that matching the `70 mm` sensor offset alone would center the
+rolling turn. A more direct remaining cause is the permissive
+`reacquire_position_tolerance=0.85`: it accepts OUT2 and OUT1+OUT2 before the
+reacquisition controller can move the line toward OUT3..OUT5. The next
+candidate should be chosen from visual feedback, with a tighter handoff
+position tolerance preferred over another radius change.
+
+The next candidate kept the successful `70 mm / 0.233 m/s` geometry and
+tightened `reacquire_position_tolerance` from `0.85` to `0.45`. With the
+seven-point normalized geometry this accepts OUT3, OUT4, OUT5 and central
+adjacent pairs such as `0x0C/0x18`, while rejecting OUT2 and OUT1+OUT2
+(`0x02/0x03`). Regressions verify that the rejected patterns remain in
+REACQUIRE beyond the confirmation time. Host tests pass 4/4; the image remains
+104,432 bytes Flash and 22,056 bytes SRAM.
+
+The four-lap validation is recorded in
+`e25-control-center/logs/e25-four-laps-five-sensor-turn91-radius070-reacquire045-r1.jsonl`.
+It completed all 16 corners without a fault in `43.41 s`. Lap completion times
+were approximately `10.90`, `10.42`, `10.61`, and `10.72 s`. Fourteen corners
+handed off exactly on OUT4 (`0x08`); the remaining two used `0x18` and `0x10`.
+No `0x02/0x03` handoff remained, compared with the majority of corners in the
+wide-tolerance run. Mean turn completion was `88.55 degrees`; stop response
+was `0.404 s` with `30.5 mm` coast. The tighter tolerance added approximately
+`1.10 s` across four laps but eliminated the biased handoff without adding a
+reacquisition timeout. This is the current preferred multi-lap stability
+baseline for later gimbal testing.

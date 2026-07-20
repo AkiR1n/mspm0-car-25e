@@ -68,6 +68,9 @@ static void TestTuningRequestAndPublish(void) {
         .line_max_heading_deg = 14.0f,
         .right_forward_scale = 0.975f,
         .e25_cruise_speed_mps = 0.12f,
+        .e25_turn_speed_mps = 0.20f,
+        .e25_turn_radius_m = 0.075f,
+        .e25_exit_speed_mps = 0.12f,
     };
     app_request_t request;
     app_state_snapshot_t state;

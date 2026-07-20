@@ -22,12 +22,18 @@ static const tuning_field_info_t k_field_info[CAR_TUNING_FIELD_COUNT] = {
     [CAR_TUNING_FIELD_LINE_SENSOR_PITCH_MM] = {
         "line_sensor_pitch_mm", 5.0f, 20.0f},
     [CAR_TUNING_FIELD_LINE_LOOKAHEAD] = {
-        "line_lookahead", 0.06f, 0.30f},
+        "line_lookahead", 0.075f, 0.30f},
     [CAR_TUNING_FIELD_LINE_MAX_HEADING_DEG] = {
         "line_max_heading_deg", 3.0f, 30.0f},
     [CAR_TUNING_FIELD_RIGHT_FWD_SCALE] = {
         "right_fwd_scale", 0.85f, 1.10f},
     [CAR_TUNING_FIELD_E25_CRUISE] = {"e25_cruise", 0.05f, 1.00f},
+    [CAR_TUNING_FIELD_E25_TURN_SPEED] = {
+        "e25_turn_speed", 0.10f, 0.35f},
+    [CAR_TUNING_FIELD_E25_TURN_RADIUS] = {
+        "e25_turn_radius", 0.065f, 0.20f},
+    [CAR_TUNING_FIELD_E25_EXIT_SPEED] = {
+        "e25_exit_speed", 0.05f, 0.30f},
 };
 
 static uint8_t ValueInBounds(car_tuning_field_t field, float value)
@@ -66,7 +72,17 @@ uint8_t CarTuning_IsValid(const car_tuning_t *tuning)
             (ValueInBounds(CAR_TUNING_FIELD_RIGHT_FWD_SCALE,
                            tuning->right_forward_scale) != 0u) &&
             (ValueInBounds(CAR_TUNING_FIELD_E25_CRUISE,
-                           tuning->e25_cruise_speed_mps) != 0u))
+                           tuning->e25_cruise_speed_mps) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_E25_TURN_SPEED,
+                           tuning->e25_turn_speed_mps) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_E25_TURN_RADIUS,
+                           tuning->e25_turn_radius_m) != 0u) &&
+            (ValueInBounds(CAR_TUNING_FIELD_E25_EXIT_SPEED,
+                           tuning->e25_exit_speed_mps) != 0u) &&
+            (tuning->e25_exit_speed_mps <=
+             tuning->e25_turn_speed_mps) &&
+            ((tuning->e25_turn_speed_mps /
+              tuning->e25_turn_radius_m) <= 3.40f))
                ? 1u
                : 0u;
 }
@@ -152,6 +168,15 @@ uint8_t CarTuning_SetValue(car_tuning_t *tuning,
         break;
     case CAR_TUNING_FIELD_E25_CRUISE:
         candidate.e25_cruise_speed_mps = value;
+        break;
+    case CAR_TUNING_FIELD_E25_TURN_SPEED:
+        candidate.e25_turn_speed_mps = value;
+        break;
+    case CAR_TUNING_FIELD_E25_TURN_RADIUS:
+        candidate.e25_turn_radius_m = value;
+        break;
+    case CAR_TUNING_FIELD_E25_EXIT_SPEED:
+        candidate.e25_exit_speed_mps = value;
         break;
     case CAR_TUNING_FIELD_COUNT:
     default:
