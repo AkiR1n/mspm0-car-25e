@@ -299,6 +299,12 @@ static void TestCornerSearchWindowAccumulatesMarkerWithoutBlindFallback(void)
     limited_speed_mps = E25CornerDetector_LimitSpeed(&detector, 0.45f);
     assert(limited_speed_mps > 0.099f);
     assert(limited_speed_mps < 0.101f);
+    limited_speed_mps = E25CornerDetector_LimitSpeedForTurn(
+        &detector,
+        0.45f,
+        0.08f);
+    assert(limited_speed_mps > 0.079f);
+    assert(limited_speed_mps < 0.081f);
     assert(E25CornerDetector_Update(&detector,
                                     720u,
                                     1.10f,

@@ -266,18 +266,27 @@ uint8_t E25CornerDetector_SearchExpired(
     return (detector != NULL) ? detector->search_expired : 0u;
 }
 
-float E25CornerDetector_LimitSpeed(
+float E25CornerDetector_LimitSpeedForTurn(
     const e25_corner_detector_t *detector,
-    float requested_speed_mps)
+    float requested_speed_mps,
+    float turn_entry_speed_mps)
 {
     float progress;
     float smooth_progress;
     float limited_speed_mps;
+    float final_approach_speed_mps;
 
     if ((detector == NULL) || (detector->approach_active == 0u)) {
         return requested_speed_mps;
     }
 
+    final_approach_speed_mps =
+        detector->config.final_approach_speed_mps;
+    if ((final_approach_speed_mps > 0.0f) &&
+        (turn_entry_speed_mps > 0.0f) &&
+        (turn_entry_speed_mps < final_approach_speed_mps)) {
+        final_approach_speed_mps = turn_entry_speed_mps;
+    }
     limited_speed_mps = requested_speed_mps;
     if (requested_speed_mps > detector->config.approach_speed_mps) {
         if (detector->config.approach_ramp_distance_m <= 0.0f) {
@@ -297,14 +306,14 @@ float E25CornerDetector_LimitSpeed(
         }
     }
 
-    if ((detector->config.final_approach_speed_mps > 0.0f) &&
+    if ((final_approach_speed_mps > 0.0f) &&
         (limited_speed_mps >
-         detector->config.final_approach_speed_mps) &&
+         final_approach_speed_mps) &&
         (detector->distance_since_reference_m >=
          detector->config.final_approach_start_distance_m)) {
         if (detector->config.final_approach_ramp_distance_m <= 0.0f) {
             limited_speed_mps =
-                detector->config.final_approach_speed_mps;
+                final_approach_speed_mps;
         } else {
             progress =
                 (detector->distance_since_reference_m -
@@ -314,9 +323,19 @@ float E25CornerDetector_LimitSpeed(
             smooth_progress =
                 progress * progress * (3.0f - 2.0f * progress);
             limited_speed_mps +=
-                (detector->config.final_approach_speed_mps -
+                (final_approach_speed_mps -
                  limited_speed_mps) * smooth_progress;
         }
     }
     return limited_speed_mps;
+}
+
+float E25CornerDetector_LimitSpeed(
+    const e25_corner_detector_t *detector,
+    float requested_speed_mps)
+{
+    return E25CornerDetector_LimitSpeedForTurn(
+        detector,
+        requested_speed_mps,
+        0.0f);
 }

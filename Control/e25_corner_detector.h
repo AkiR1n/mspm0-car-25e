@@ -57,5 +57,9 @@ uint8_t E25CornerDetector_SearchExpired(
 float E25CornerDetector_LimitSpeed(
     const e25_corner_detector_t *detector,
     float requested_speed_mps);
+float E25CornerDetector_LimitSpeedForTurn(
+    const e25_corner_detector_t *detector,
+    float requested_speed_mps,
+    float turn_entry_speed_mps);
 
 #endif /* CONTROL_E25_CORNER_DETECTOR_H_ */

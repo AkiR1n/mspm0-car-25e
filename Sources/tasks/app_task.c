@@ -481,9 +481,10 @@ void AppTask(void *argument) {
                             ? 1u
                             : 0u;
                     command.type = CHASSIS_COMMAND_LINE;
-                    target_speed_mps = E25CornerDetector_LimitSpeed(
+                    target_speed_mps = E25CornerDetector_LimitSpeedForTurn(
                         &e25_corner,
-                        e25_mission.output.requested_speed_mps);
+                        e25_mission.output.requested_speed_mps,
+                        e25_navigation.config.rolling_turn_speed_mps);
                     maximum_delta_mps =
                         ((target_speed_mps >= e25_profile_speed_mps)
                              ? CAR_E25_TRACK_ACCEL_MPS2

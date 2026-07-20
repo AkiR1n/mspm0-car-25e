@@ -150,9 +150,10 @@ const e25_corner_detector_config_t CAR_E25_CORNER_CONFIG = {
     .search_end_distance_m = 1.10f,
     .approach_ramp_distance_m = 0.25f,
     .approach_speed_mps = 0.35f,
-    .final_approach_start_distance_m = 0.92f,
-    .final_approach_ramp_distance_m = 0.04f,
-    /* Preserve placement control while recovering straight-line time. */
+    /* Begin matching the rolling-turn speed before the earliest observed
+     * marker so motor lag cannot carry the axle beyond the vertex. */
+    .final_approach_start_distance_m = 0.84f,
+    .final_approach_ramp_distance_m = 0.08f,
     .final_approach_speed_mps = 0.30f,
 };
 
