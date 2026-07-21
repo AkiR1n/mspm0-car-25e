@@ -1,22 +1,27 @@
-# E25 four-lap stable baseline
+# E25 stable baseline
 
-Baseline tag: `e25-stable-4lap-20260720`
+Current baseline tag: `e25-stable-jerk92-5lap-20260721`
 
-This baseline is the first configuration that completed four consecutive
-`0.75 m/s` E25 laps with all 16 corners reacquired near the center of the
-seven-sensor array.
+The current baseline combines jerk-aware straight-line braking with a
+`92 degree` IMU turn target. It completed five consecutive `0.75 m/s` E25
+laps with all 20 corners reacquired in the central OUT3..OUT5 region.
 
 ## Safety defaults and validated runtime tuning
 
 The firmware intentionally boots with conservative tuning. A fresh reset or
 flash does **not** enable the validated race speed.
 
-| Field | Boot-safe default | Validated four-lap value |
+| Field | Boot-safe default | Validated five-lap value |
 | --- | ---: | ---: |
 | E25 cruise speed | `0.12 m/s` | `0.75 m/s` |
 | Rolling-turn speed | `0.20 m/s` | `0.233 m/s` |
 | Rolling-turn radius | `0.075 m` | `0.070 m` |
 | Turn-exit speed | `0.12 m/s` | `0.18 m/s` |
+| Corner-entry speed | `0.26 m/s` | `0.26 m/s` |
+| Comfort deceleration | `0.90 m/s^2` | `0.90 m/s^2` |
+| Maximum jerk | `4.0 m/s^3` | `4.0 m/s^3` |
+| Marker distance | `0.96 m` | `0.96 m` |
+| Static braking margin | `0.16 m` | `0.16 m` |
 
 The `0.233 / 0.070` pair preserves approximately the same `3.33 rad/s`
 rolling angular rate as `0.25 / 0.075` while remaining below the firmware's
@@ -49,7 +54,10 @@ Restore the safe runtime values after testing:
 - Search window: `0.65..1.10 m` from the previous vertex.
 - Approach profile: `0.75 m/s` begins ramping at `0.65 m`, reaches
   `0.35 m/s` at `0.90 m`, and reaches `0.30 m/s` at `0.96 m`.
-- Turn target: `91 degrees`, tolerance `+/-3 degrees`.
+- Turn target: `92 degrees`, tolerance `+/-3 degrees` and final tolerance
+  `+/-2 degrees`.
+- Straight-line braking predicts the distance required to reverse the current
+  acceleration under the jerk limit before applying comfort deceleration.
 - Rolling brake-response estimate: `0.180 s`.
 - Reacquisition position tolerance: `+/-0.45` normalized sensor span.
 - Reacquisition completion accepts OUT3, OUT4, OUT5 and central adjacent
@@ -66,47 +74,50 @@ The current line-controller runtime values are `kp=1.4`, `ki=0`, `kd=0`,
 
 ## Acceptance evidence
 
-Primary log:
+Primary current log:
 
 ```text
 /home/aki/CAR_2025/e25-control-center/logs/
-e25-four-laps-five-sensor-turn91-radius070-reacquire045-r1.jsonl
+e25-smooth-jerk-aware-turn92-5lap-r1.jsonl
 ```
 
 Result:
 
-- Four laps and 16/16 corners completed without a mission or navigation fault.
-- Lap completion times: approximately `10.90`, `10.42`, `10.61`, `10.72 s`.
-- Thirteen handoffs used OUT4 (`0x08`), two used `0x18`, and one used `0x10`.
-- No handoff used the rejected `0x02/0x03` patterns.
-- Mean completed turn: `88.55 degrees`.
-- Stop response: `0.404 s`; coast: `30.5 mm`.
+- Five laps and 20/20 corners completed without a mission or navigation fault.
+- Cumulative lap completion times: `12.081`, `25.180`, `38.761`, `51.341`,
+  and `64.381 s`; CLI completion time was `64.59 s`.
+- Twelve handoffs used OUT4 (`0x08`), three used OUT3 (`0x04`), four used
+  OUT5 (`0x10`), and one used OUT3+OUT4 (`0x0C`).
+- No handoff used OUT1, OUT2, OUT6, or OUT7.
+- Completed turns ranged from `90.16` to `91.85 degrees`, with a mean of
+  `90.66 degrees`.
+- Stop response: `0.504 s`; coast: `37.2 mm`.
 
-The immediately preceding wide-tolerance comparison is:
+The previous four-lap baseline is tagged `e25-stable-4lap-20260720`; its
+primary evidence log is:
 
 ```text
-e25-four-laps-five-sensor-marker-staged035-final030-turn91-radius070-r1.jsonl
+e25-four-laps-five-sensor-turn91-radius070-reacquire045-r1.jsonl
 ```
 
-It also completed four laps, but most corners handed off on `0x02/0x03`.
+It completed 16/16 corners in approximately `10.90`, `10.42`, `10.61`, and
+`10.72 s` per lap, before the jerk-aware multi-lap speed-stability work.
 
 ## Reproduction
 
-After loading the validated runtime tuning, confirm the complete four-lap
+After loading the validated runtime tuning, confirm the complete five-lap
 course is clear and OUT4 is stable before running:
 
 ```sh
 cd /home/aki/CAR_2025/e25-control-center
-.venv/bin/e25ctl e25 run \
-  --laps 4 \
-  --duration 50 \
-  --settle 1 \
-  --interval 0.05 \
-  --log e25-four-laps-baseline-repeat \
-  --yes
+./tools/run_e25_smooth_lap.sh \
+  --yes \
+  --laps 5 \
+  --duration 75 \
+  --log e25-smooth-jerk-aware-turn92-5lap-repeat
 ```
 
-The next optimization must branch from this baseline and change one variable
-at a time. The first target is the slight delay between centered reacquisition
-and acceleration onto the new straight; marker recognition, turn geometry,
-and the `+/-0.45` position acceptance rule should remain unchanged initially.
+The next bottom-chassis optimization must branch from this baseline and change
+one variable at a time. The current jerk-aware profile is deliberately
+conservative at roughly `12.6..13.6 s` per lap; reducing that time must not
+reintroduce the multi-lap entry-speed escalation that this baseline removes.
