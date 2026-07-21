@@ -26,6 +26,7 @@ typedef struct {
 static uint8_t s_diag_stream_hz;
 static uint16_t s_diag_sequence;
 static uint32_t s_diag_last_ms;
+static uint32_t s_diag_tuning_revision;
 
 static void PrintTaskStackHighWater(const char *name)
 {
@@ -181,6 +182,23 @@ static void SendCarTelemetry(void)
         SendDiagFrame(E25_DIAG_MESSAGE_CAR_TELEMETRY,
                       payload,
                       (uint16_t)payload_length);
+    }
+}
+
+static void SendCarTrajectoryTuning(void)
+{
+    car_tuning_t tuning;
+    uint8_t payload[CAR_DIAG_TRAJECTORY_TUNING_PAYLOAD_SIZE];
+    size_t payload_length;
+
+    AppState_GetTuning(&tuning, NULL);
+    payload_length = CarDiagTrajectoryTuning_Encode(
+        &tuning, payload, sizeof(payload));
+    if (payload_length != 0u) {
+        SendDiagFrame(E25_DIAG_MESSAGE_CAR_TRAJECTORY_TUNING,
+                      payload,
+                      (uint16_t)payload_length);
+        s_diag_tuning_revision = tuning.revision;
     }
 }
 
@@ -511,6 +529,7 @@ static void HandleCommand(char *line)
     } else if (strcmp(line, "diag,hello") == 0) {
         SendDiagHello();
     } else if (strcmp(line, "diag,once") == 0) {
+        SendCarTrajectoryTuning();
         SendCarTelemetry();
     } else if (strncmp(line, "diag,stream,", 12u) == 0) {
         uint8_t rate_hz;
@@ -522,6 +541,7 @@ static void HandleCommand(char *line)
         s_diag_stream_hz = rate_hz;
         s_diag_last_ms = 0u;
         SendDiagHello();
+        SendCarTrajectoryTuning();
         UartConsole_Printf("ok diag stream=%u Hz\r\n",
                            (unsigned)rate_hz);
     } else if (strcmp(line, "diag,off") == 0) {
@@ -699,6 +719,7 @@ void ConsoleTask(void *argument)
     s_diag_stream_hz = 0u;
     s_diag_sequence = 0u;
     s_diag_last_ms = 0u;
+    s_diag_tuning_revision = UINT32_MAX;
     UartConsole_Printf(
         "\r\nmspm0-car-25e boot; motors disabled\r\n");
     PrintHelp();
@@ -718,6 +739,12 @@ void ConsoleTask(void *argument)
             const uint32_t period_ms = 1000u / s_diag_stream_hz;
 
             if ((now_ms - s_diag_last_ms) >= period_ms) {
+                car_tuning_t tuning;
+
+                AppState_GetTuning(&tuning, NULL);
+                if (tuning.revision != s_diag_tuning_revision) {
+                    SendCarTrajectoryTuning();
+                }
                 SendCarTelemetry();
                 s_diag_last_ms = now_ms;
             }
