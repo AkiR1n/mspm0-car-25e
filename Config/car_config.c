@@ -171,7 +171,7 @@ const e25_corner_nav_config_t CAR_E25_CORNER_NAV_CONFIG = {
     .rolling_turn_slew_rate_radps2 = 20.0f,
     .rolling_brake_response_s = 0.180f,
     .rolling_exit_speed_mps = 0.12f,
-    .turn_angle_deg = 91.0f,
+    .turn_angle_deg = 92.0f,
     .turn_brake_angle_deg = 75.0f,
     .turn_tolerance_deg = 3.0f,
     .turn_min_angular_speed_radps = 0.75f,
@@ -214,8 +214,8 @@ const e25_speed_planner_config_t CAR_E25_SPEED_PLANNER_CONFIG = {
     .marker_distance_min_m = 0.85f,
     .marker_distance_max_m = 1.08f,
     .marker_distance_alpha = 0.20f,
-    /* Reserve enough distance for the 4 m/s^3 jerk ramp before the constant
-     * 0.9 m/s^2 comfort deceleration portion. */
+    /* Static sensor/actuator margin.  The planner separately predicts the
+     * dynamic distance needed to reverse acceleration under the jerk limit. */
     .braking_margin_m = 0.16f,
     .entry_speed_mps = 0.26f,
     .max_accel_mps2 = 1.20f,

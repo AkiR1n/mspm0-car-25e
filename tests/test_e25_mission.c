@@ -1713,6 +1713,63 @@ static void TestSpeedPlannerFourSideComfortEnvelope(void)
     assert(estimated_lap_time_s <= 12.0f);
 }
 
+static void TestSpeedPlannerBrakesEarlyAfterLongCornerPath(void)
+{
+    const e25_speed_planner_config_t config = MakeSpeedPlannerConfig();
+    const float dt_s = 0.02f;
+    e25_speed_planner_t planner;
+    float distance_m = 0.40f;
+    float maximum_speed_mps = 0.0f;
+
+    E25SpeedPlanner_Init(&planner, &config);
+    E25SpeedPlanner_Sync(&planner, 0.18f);
+
+    for (unsigned sample = 0u;
+         (sample < 200u) && (distance_m < 0.96f);
+         ++sample) {
+        const float speed_mps = E25SpeedPlanner_Update(
+            &planner,
+            1u,
+            distance_m,
+            0.75f,
+            planner.output.speed_mps,
+            dt_s);
+
+        if (speed_mps > maximum_speed_mps) {
+            maximum_speed_mps = speed_mps;
+        }
+        distance_m += speed_mps * dt_s;
+    }
+
+    assert(distance_m >= 0.96f);
+    assert(maximum_speed_mps < 0.58f);
+    assert(planner.output.braking_active != 0u);
+    assert(planner.output.speed_mps >= config.entry_speed_mps - 1e-5f);
+    assert(planner.output.speed_mps <= 0.30f);
+}
+
+static void TestSpeedPlannerUsesFasterMeasuredSpeedForBraking(void)
+{
+    const e25_speed_planner_config_t config = MakeSpeedPlannerConfig();
+    e25_speed_planner_t planner;
+
+    E25SpeedPlanner_Init(&planner, &config);
+    E25SpeedPlanner_Sync(&planner, 0.50f);
+    planner.output.acceleration_mps2 = config.max_accel_mps2;
+
+    (void)E25SpeedPlanner_Update(&planner,
+                                2u,
+                                0.55f,
+                                0.75f,
+                                0.70f,
+                                0.02f);
+
+    assert(planner.output.braking_active != 0u);
+    assert(fabsf(planner.output.speed_limit_mps -
+                 config.entry_speed_mps) < 1e-5f);
+    assert(planner.output.acceleration_mps2 < config.max_accel_mps2);
+}
+
 static void TestRollingEntryPreservesLinearSpeedContinuity(void)
 {
     const e25_corner_nav_config_t config = MakeRollingCornerNavConfig();
@@ -1771,6 +1828,8 @@ int main(void)
     TestSpeedPlannerReachesEntryBandWithoutUndershoot();
     TestSpeedPlannerLearnsBoundedPerSegmentDistance();
     TestSpeedPlannerFourSideComfortEnvelope();
+    TestSpeedPlannerBrakesEarlyAfterLongCornerPath();
+    TestSpeedPlannerUsesFasterMeasuredSpeedForBraking();
     TestRollingEntryPreservesLinearSpeedContinuity();
     puts("E25 mission tests passed");
     return 0;

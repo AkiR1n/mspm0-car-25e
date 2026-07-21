@@ -21,6 +21,74 @@ static float SlewToward(float current, float target, float maximum_delta)
                                 maximum_delta);
 }
 
+static float JerkLimitedBrakingDistanceM(
+    const e25_speed_planner_t *planner,
+    float speed_mps,
+    float entry_speed_mps)
+{
+    const float deceleration_mps2 = planner->config.max_decel_mps2;
+    const float jerk_mps3 = planner->config.max_jerk_mps3;
+    const float acceleration_mps2 =
+        planner->output.acceleration_mps2;
+    float ramp_time_s;
+    float target_time_s;
+    float discriminant;
+    float ramp_distance_m;
+    float ramp_exit_speed_mps;
+
+    speed_mps = (speed_mps > 0.0f) ? speed_mps : 0.0f;
+    entry_speed_mps = (entry_speed_mps > 0.0f)
+                          ? entry_speed_mps
+                          : 0.0f;
+
+    /* A small positive acceleration does not require braking while its
+     * jerk-limited velocity peak still remains below the entry target. */
+    if (speed_mps <= entry_speed_mps) {
+        if ((acceleration_mps2 <= 0.0f) ||
+            ((speed_mps +
+              acceleration_mps2 * acceleration_mps2 /
+                  (2.0f * jerk_mps3)) <= entry_speed_mps)) {
+            return 0.0f;
+        }
+    }
+
+    /* First account for the distance needed to reverse the current
+     * acceleration into the configured comfort deceleration. */
+    ramp_time_s =
+        (acceleration_mps2 + deceleration_mps2) / jerk_mps3;
+    if (ramp_time_s < 0.0f) {
+        ramp_time_s = 0.0f;
+    }
+
+    discriminant =
+        acceleration_mps2 * acceleration_mps2 +
+        2.0f * jerk_mps3 * (speed_mps - entry_speed_mps);
+    if (discriminant >= 0.0f) {
+        target_time_s =
+            (acceleration_mps2 + sqrtf(discriminant)) / jerk_mps3;
+        if ((target_time_s >= 0.0f) &&
+            (target_time_s < ramp_time_s)) {
+            ramp_time_s = target_time_s;
+        }
+    }
+
+    ramp_distance_m =
+        speed_mps * ramp_time_s +
+        0.5f * acceleration_mps2 * ramp_time_s * ramp_time_s -
+        jerk_mps3 * ramp_time_s * ramp_time_s * ramp_time_s / 6.0f;
+    ramp_exit_speed_mps =
+        speed_mps + acceleration_mps2 * ramp_time_s -
+        0.5f * jerk_mps3 * ramp_time_s * ramp_time_s;
+
+    if (ramp_exit_speed_mps > entry_speed_mps) {
+        ramp_distance_m +=
+            (ramp_exit_speed_mps * ramp_exit_speed_mps -
+             entry_speed_mps * entry_speed_mps) /
+            (2.0f * deceleration_mps2);
+    }
+    return (ramp_distance_m > 0.0f) ? ramp_distance_m : 0.0f;
+}
+
 static uint8_t ConfigValid(const e25_speed_planner_config_t *config)
 {
     return ((config != NULL) &&
@@ -128,6 +196,8 @@ float E25SpeedPlanner_Update(e25_speed_planner_t *planner,
     float entry_speed;
     float speed_limit;
     float reference_speed;
+    float braking_reference_speed;
+    float jerk_braking_distance_m;
     float desired_acceleration;
     float previous_acceleration;
     float maximum_acceleration_delta;
@@ -172,6 +242,21 @@ float E25SpeedPlanner_Update(e25_speed_planner_t *planner,
         planner->output.speed_mps +
         planner->config.measured_speed_blend *
             (measured_speed_mps - planner->output.speed_mps);
+    braking_reference_speed =
+        (measured_speed_mps > reference_speed)
+            ? measured_speed_mps
+            : reference_speed;
+    jerk_braking_distance_m =
+        JerkLimitedBrakingDistanceM(planner,
+                                    braking_reference_speed,
+                                    entry_speed);
+
+    /* The square-root limit assumes full deceleration is available
+     * immediately.  Begin the smooth acceleration reversal as soon as the
+     * jerk-limited braking path consumes the available distance. */
+    if (jerk_braking_distance_m >= remaining_distance) {
+        speed_limit = entry_speed;
+    }
     desired_acceleration =
         (speed_limit - reference_speed) /
         planner->config.speed_response_s;
